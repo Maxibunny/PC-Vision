@@ -18,10 +18,9 @@ import numpy as np
 def apply(pil_image: Image.Image, points=None) -> Image.Image:
     if points is None:
         points = [(0, 50), (128, 200), (255, 255)]
-    
     points = sorted(points)
     
-    # Построение таблицы соответствий
+    # Построение LUT
     lut = np.zeros(256, dtype=np.uint8)
     for i in range(256):
         for j in range(len(points) - 1):
@@ -33,7 +32,16 @@ def apply(pil_image: Image.Image, points=None) -> Image.Image:
         else:
             lut[i] = 255 if i > points[-1][0] else 0
 
-    img = np.array(pil_image.convert("L"))
-    corrected = lut[img]
-    return Image.fromarray(corrected)
-
+    # Проверяем, цветное или нет
+    if pil_image.mode == "RGB":
+        arr = np.array(pil_image)
+        # применяем LUT для каждого канала
+        corrected = np.zeros_like(arr)
+        for c in range(3):
+            corrected[..., c] = lut[arr[..., c]]
+        return Image.fromarray(corrected)
+    else:
+        # ч/б
+        img = np.array(pil_image.convert("L"))
+        corrected = lut[img]
+        return Image.fromarray(corrected)

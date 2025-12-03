@@ -13,6 +13,7 @@ from .methods import (
     linear_contrast,
     gamma_correction,
     brightness_piecewise,
+    brightness_spline,
 )
 
 
@@ -57,6 +58,10 @@ def process_image(request):
             points_str = request.POST.get("points", "0,50;128,200;255,255")
             points = [tuple(map(int, p.split(","))) for p in points_str.split(";")]
             processed_image = brightness_piecewise.apply(pil_image, points)
+        elif method_name == "brightness_spline":
+            points_str = request.POST.get("points", "0,0;128,128;255,255")
+            points = [tuple(map(int, p.split(","))) for p in points_str.split(";")]
+            processed_image = brightness_spline.apply(pil_image, points)
         else:
             processed_image = grayscale_weighted.apply(pil_image)
 
