@@ -30,8 +30,8 @@ class S04DetailFilterTests(unittest.TestCase):
 
     def test_methods_discoverable_preset_and_limits(self):
         self.assertTrue(set(METHODS).issubset(REGISTRY))
-        self.assertEqual(len(REGISTRY), 46)
-        self.assertEqual(catalog()["count"], 46)
+        self.assertGreaterEqual(len(REGISTRY), len(METHODS))
+        self.assertEqual(catalog()["count"], len(REGISTRY))
         for key in METHODS:
             with self.subTest(method_id=key):
                 spec = REGISTRY[key].as_dict()

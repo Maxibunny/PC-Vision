@@ -72,6 +72,26 @@ fun DynamicMethodSettingsScreen(
             Text(method.category, style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
 
+            if ("MASK" in method.outputTypes) {
+                Card(colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))) {
+                    Column(modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Результат: бинарная маска", style = MaterialTheme.typography.titleSmall)
+                        Text("Белые области (255) считаются объектами, чёрные (0) — фоном. " +
+                             "Инверсия меняет их местами. Маска сохраняется как PNG без JPEG-артефактов; " +
+                             "прозрачность исходной фотографии в маску не переносится.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if ("OVERLAY" in method.outputTypes) {
+                Text("Результат: контуры поверх исходной фотографии. " +
+                     "Сначала объекты выделяются порогом яркости, затем рисуется ограниченное число крупнейших областей.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
             if (method.useCases.isNotEmpty()) {
                 Card(colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {

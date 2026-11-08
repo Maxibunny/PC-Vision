@@ -13,7 +13,7 @@ from vision.methods import (
     blur, color_correction, flip_horizontal, gamma_correction, gray_world,
     grayscale_average, grayscale_weighted, linear_contrast,
 )
-from vision.methods import geometry, tone_color, color_balance, detail_filters
+from vision.methods import geometry, tone_color, color_balance, detail_filters, threshold_morph_edges as s05
 
 
 @dataclass(frozen=True)
@@ -447,6 +447,211 @@ METHODS = (
         f("strength", "Сила", 1, 0, 2, 0.05),
         f("sigma", "Ширина влияния", 80, 1, 200, 1),
     )),
+
+    # S04: a fast linear baseline and controlled high-boost sharpening.
+    Method("box_blur", "Box Blur: равномерное размытие", "Быстрое усреднение окрестности без защиты границ.",
+        "Размытие и шум", detail_filters.box_blur, (
+            integer("kernel_size", "Размер окна", 5, 3, 31, 2,
+                    "Нечётное окно, например 3, 5, 7; большие окна скрывают мелкие детали.", unit="px"),
+            f("strength", "Сила смешивания", 1.0, 0, 1, 0.05,
+              "0 — без изменений, 1 — полный результат."),
+        ), use_cases=("Быстрое усреднение фонового шума", "Контрольный фильтр для сравнения алгоритмов"),
+        limitations=("Сильнее сглаживает границы, чем bilateral; не восстанавливает детали.",),
+        presets=(dict(name_ru="Мягко", parameters=dict(kernel_size=3, strength=0.5)),
+                 dict(name_ru="Фон", parameters=dict(kernel_size=9, strength=1.0))),
+    ),
+    Method("high_boost_sharpen", "High-Boost: усиление деталей", "Исходник плюс усиленная разница с Gaussian-размытием.",
+        "Размытие и шум", detail_filters.high_boost_sharpen, (
+            f("radius", "Масштаб деталей σ", 1.0, 0.3, 5, 0.1, unit="px"),
+            f("amount", "Усиление деталей", 0.8, 0, 2.5, 0.05,
+              "0 — без изменений. Большие значения могут создать ореолы."),
+            integer("threshold", "Защита слабых изменений", 3, 0, 30, 1,
+                    "Разности ниже порога не усиливаются, что снижает усиление шума."),
+        ), use_cases=("Аккуратное повышение локального контраста контуров",),
+        limitations=("Не исправляет расфокусировку и сильное смазывание; возможны ореолы.",),
+        presets=(dict(name_ru="Бережно", parameters=dict(radius=0.8, amount=0.5, threshold=5)),
+                 dict(name_ru="Предметы", parameters=dict(radius=1.5, amount=1.3, threshold=3))),
+    ),
+    # S05: thresholding yields binary L masks, always stored losslessly as PNG.
+    Method("global_threshold", "Глобальный порог", "Белые пиксели строго выше заданной яркости.",
+        "Порог", s05.global_threshold, (
+            integer("threshold", "Порог яркости", 127, 0, 255, 1,
+                    "Сначала вычисляется яркость RGB, затем значения > порога становятся белыми."),
+            boolean("invert", "Инвертировать маску", False,
+                    "В обычном режиме светлый объект белый (foreground)."),
+        ), result_type="MASK", use_cases=("Объекты на однородном фоне", "Подготовка бинарных масок"),
+        limitations=("Не справляется с сильной неравномерностью освещения.", "Выход — 8-битная чёрно-белая маска, без alpha."),
+        presets=(dict(name_ru="Светлые объекты", parameters=dict(threshold=180)),
+                 dict(name_ru="Тёмные объекты", parameters=dict(threshold=90, invert=True))),
+    ),
+    Method("otsu_threshold", "Порог Оцу", "Автоматический глобальный порог по гистограмме яркости.",
+        "Порог", s05.otsu_threshold, (
+            integer("blur_size", "Предварительное размытие", 1, 1, 11, 2,
+                    "1 — выключено, 3–11 — Gaussian-размытие перед поиском порога.", unit="px"),
+            boolean("invert", "Инвертировать маску"),
+        ), result_type="MASK", use_cases=("Двухмодальные гистограммы; документ на ровном фоне",),
+        limitations=("При плохом разделении яркостей или неравномерном свете может ошибаться.",),
+        presets=(dict(name_ru="Без сглаживания", parameters=dict(blur_size=1)),
+                 dict(name_ru="Меньше шума", parameters=dict(blur_size=5))),
+    ),
+    Method("adaptive_mean_threshold", "Локальный порог: среднее", "Порог из среднего соседей минус C.",
+        "Порог", s05.adaptive_mean_threshold, (
+            integer("block_size", "Размер локального окна", 15, 3, 61, 2,
+                    "Нечётный размер окна, пиксели.", unit="px"),
+            f("c_offset", "Смещение C", 5, -30, 30, 0.5,
+              "Вычитается из локального среднего; положительное значение облегчает попадание в белую область."),
+            boolean("invert", "Инвертировать маску"),
+        ), result_type="MASK", use_cases=("Текст и объекты при неравномерном освещении",),
+        limitations=("Может создавать зернистую маску в шумных областях.",),
+        presets=(dict(name_ru="Документ", parameters=dict(block_size=21, c_offset=7)),
+                 dict(name_ru="Мелкие детали", parameters=dict(block_size=9, c_offset=3))),
+    ),
+    Method("adaptive_gaussian_threshold", "Локальный порог: Gaussian", "Порог из взвешенного Gaussian-среднего минус C.",
+        "Порог", s05.adaptive_gaussian_threshold, (
+            integer("block_size", "Размер локального окна", 15, 3, 61, 2,
+                    "Нечётное окно Gaussian.", unit="px"),
+            f("c_offset", "Смещение C", 5, -30, 30, 0.5),
+            boolean("invert", "Инвертировать маску"),
+        ), result_type="MASK", use_cases=("Выделение текста/линий при плавных перепадах света",),
+        limitations=("Окно и смещение подбираются к масштабу деталей; цветная информация теряется.",),
+        presets=(dict(name_ru="Мелкий текст", parameters=dict(block_size=11, c_offset=3)),
+                 dict(name_ru="Скан", parameters=dict(block_size=25, c_offset=8))),
+    ),
+    Method("erosion", "Эрозия маски", "Уменьшает белые области и тонкие выступы.",
+        "Морфология", s05.erosion, (
+            integer("input_threshold", "Порог входной маски", 127, 0, 255, 1,
+                    "Перед операцией изображение переводится в двоичную маску."),
+            boolean("invert", "Тёмный объект — белый foreground", False),
+            integer("kernel_size", "Размер структурного элемента", 3, 3, 31, 2,
+                    "Только нечётные размеры.", unit="px"),
+            select("kernel_shape", "Форма ядра", "ellipse", ("rect", "ellipse", "cross")),
+            integer("iterations", "Число повторов", 1, 1, 5),
+        ), result_type="MASK", use_cases=("Отделение касающихся объектов",),
+        limitations=("Может полностью удалить мелкие объекты.", "Вход повторно бинаризуется по выбранному порогу."),
+        presets=(dict(name_ru="Мелкие детали", parameters=dict(kernel_size=3, iterations=1)),
+                 dict(name_ru="Крупнее", parameters=dict(kernel_size=7, iterations=1))),
+    ),
+    Method("dilation", "Дилатация маски", "Расширяет белые области, объединяет близкие области.",
+        "Морфология", s05.dilation, (
+            integer("input_threshold", "Порог входной маски", 127, 0, 255, 1,
+                    "Перед операцией изображение переводится в двоичную маску."),
+            boolean("invert", "Тёмный объект — белый foreground", False),
+            integer("kernel_size", "Размер структурного элемента", 3, 3, 31, 2,
+                    "Только нечётные размеры.", unit="px"),
+            select("kernel_shape", "Форма ядра", "ellipse", ("rect", "ellipse", "cross")),
+            integer("iterations", "Число повторов", 1, 1, 5),
+        ), result_type="MASK", use_cases=("Заполнение небольших пробелов",),
+        limitations=("Может слить соседние объекты.", "Вход повторно бинаризуется по выбранному порогу."),
+        presets=(dict(name_ru="Мелкие детали", parameters=dict(kernel_size=3, iterations=1)),
+                 dict(name_ru="Крупнее", parameters=dict(kernel_size=7, iterations=1))),
+    ),
+    Method("opening", "Открытие маски", "Эрозия с последующей дилатацией.",
+        "Морфология", s05.opening, (
+            integer("input_threshold", "Порог входной маски", 127, 0, 255, 1,
+                    "Перед операцией изображение переводится в двоичную маску."),
+            boolean("invert", "Тёмный объект — белый foreground", False),
+            integer("kernel_size", "Размер структурного элемента", 3, 3, 31, 2,
+                    "Только нечётные размеры.", unit="px"),
+            select("kernel_shape", "Форма ядра", "ellipse", ("rect", "ellipse", "cross")),
+            integer("iterations", "Число повторов", 1, 1, 5),
+        ), result_type="MASK", use_cases=("Удаление изолированных белых точек",),
+        limitations=("Тонкие линии и небольшие объекты могут исчезнуть.", "Вход повторно бинаризуется по выбранному порогу."),
+        presets=(dict(name_ru="Мелкие детали", parameters=dict(kernel_size=3, iterations=1)),
+                 dict(name_ru="Крупнее", parameters=dict(kernel_size=7, iterations=1))),
+    ),
+    Method("closing", "Закрытие маски", "Дилатация с последующей эрозией.",
+        "Морфология", s05.closing, (
+            integer("input_threshold", "Порог входной маски", 127, 0, 255, 1,
+                    "Перед операцией изображение переводится в двоичную маску."),
+            boolean("invert", "Тёмный объект — белый foreground", False),
+            integer("kernel_size", "Размер структурного элемента", 3, 3, 31, 2,
+                    "Только нечётные размеры.", unit="px"),
+            select("kernel_shape", "Форма ядра", "ellipse", ("rect", "ellipse", "cross")),
+            integer("iterations", "Число повторов", 1, 1, 5),
+        ), result_type="MASK", use_cases=("Соединение разрывов; закрытие мелких чёрных дыр",),
+        limitations=("Может объединять отдельные объекты.", "Вход повторно бинаризуется по выбранному порогу."),
+        presets=(dict(name_ru="Мелкие детали", parameters=dict(kernel_size=3, iterations=1)),
+                 dict(name_ru="Крупнее", parameters=dict(kernel_size=7, iterations=1))),
+    ),
+    Method("morph_gradient", "Морфологический градиент", "Разность дилатации и эрозии бинарной маски.",
+        "Морфология", s05.morph_gradient, (
+            integer("input_threshold", "Порог входной маски", 127, 0, 255, 1,
+                    "Перед операцией изображение переводится в двоичную маску."),
+            boolean("invert", "Тёмный объект — белый foreground", False),
+            integer("kernel_size", "Размер структурного элемента", 3, 3, 31, 2,
+                    "Только нечётные размеры.", unit="px"),
+            select("kernel_shape", "Форма ядра", "ellipse", ("rect", "ellipse", "cross")),
+            integer("iterations", "Число повторов", 1, 1, 5),
+        ), result_type="MASK", use_cases=("Внешние и внутренние границы бинарных фигур",),
+        limitations=("Толщина контура зависит от ядра.", "Вход повторно бинаризуется по выбранному порогу."),
+        presets=(dict(name_ru="Мелкие детали", parameters=dict(kernel_size=3, iterations=1)),
+                 dict(name_ru="Крупнее", parameters=dict(kernel_size=7, iterations=1))),
+    ),
+    Method("sobel_edges", "Границы Sobel", "Амплитуда пространственного градиента яркости.",
+        "Границы и контуры", s05.sobel_edges, (
+            integer("kernel_size", "Размер ядра Sobel", 3, 3, 7, 2, unit="px"),
+            f("gain", "Масштаб градиента", 0.5, 0.05, 5, 0.05,
+              "Абсолютная амплитуда, без нормировки по максимуму картинки."),
+            integer("threshold", "Отсечение слабых границ", 0, 0, 255, 1,
+                    "0 — отображать градации серого; >0 — выдавать бинарную карту."),
+        ), use_cases=("Карта интенсивности границ; анализ горизонтальных и вертикальных переходов",),
+        limitations=("Без предварительной фильтрации усиливает шум; максимум ядра 7.",),
+        presets=(dict(name_ru="Мягко", parameters=dict(kernel_size=3, gain=0.3)),
+                 dict(name_ru="Чёткие границы", parameters=dict(kernel_size=3, gain=0.8, threshold=60))),
+    ),
+    Method("laplacian_edges", "Границы Laplacian", "Абсолютная величина второй производной яркости.",
+        "Границы и контуры", s05.laplacian_edges, (
+            integer("kernel_size", "Размер ядра", 3, 1, 7, 2, unit="px"),
+            f("gain", "Масштаб отклика", 0.5, 0.05, 5, 0.05),
+            integer("threshold", "Отсечение слабых границ", 0, 0, 255, 1),
+        ), use_cases=("Поиск резких перепадов, исследование деталей",),
+        limitations=("Вторая производная особо чувствительна к шуму; возможны двойные линии.",),
+        presets=(dict(name_ru="Стандарт", parameters=dict(kernel_size=3, gain=0.5)),
+                 dict(name_ru="Пороговая карта", parameters=dict(kernel_size=3, threshold=80))),
+    ),
+    Method("canny_edges", "Границы Canny", "Подавление немаксимумов и гистерезисная связь границ.",
+        "Границы и контуры", s05.canny_edges, (
+            integer("low_threshold", "Нижний порог", 50, 0, 254, 1,
+                    "Нижний порог гистерезиса; строго ниже верхнего."),
+            integer("high_threshold", "Верхний порог", 150, 1, 255, 1,
+                    "Сильные границы сохраняются; более слабые — при связи с ними."),
+            integer("aperture_size", "Размер ядра Sobel", 3, 3, 7, 2, unit="px"),
+            boolean("l2_gradient", "Точная L2-норма градиента", True),
+            integer("blur_size", "Предварительный Gaussian", 3, 1, 9, 2, unit="px"),
+        ), result_type="MASK", use_cases=("Контуры объектов для последующей геометрической обработки",),
+        limitations=("Параметры зависят от контраста сцены; не определяет класс объектов.",),
+        presets=(dict(name_ru="Детально", parameters=dict(low_threshold=30, high_threshold=100)),
+                 dict(name_ru="Сильные границы", parameters=dict(low_threshold=90, high_threshold=200))),
+    ),
+    Method("contour_boxes", "Контуры: ограничивающие прямоугольники", "Находит внешние контуры белых областей и рисует bounding boxes.",
+        "Границы и контуры", s05.contour_boxes, (
+            integer("input_threshold", "Порог входной маски", 127, 0, 255, 1),
+            boolean("invert", "Выделять тёмные объекты"),
+            integer("min_area", "Мин. геометрическая площадь", 40, 0, 1000000, 1,
+                    "Площадь контура в пикселях² (cv2.contourArea), не число белых пикселей.", unit="px²"),
+            integer("max_objects", "Макс. объектов", 50, 1, 200, 1),
+            integer("thickness", "Толщина линии", 2, 1, 10, 1, unit="px"),
+        ), result_type="OVERLAY", use_cases=("Поиск и визуализация отдельных областей на однородном фоне",),
+        limitations=("Обрабатываются только внешние контуры; при касании объекты могут объединиться.",
+                     "Цвет выделения фиксирован; координаты соответствуют исходному размеру изображения; лимит 4 млн пикселей."),
+        presets=(dict(name_ru="Мелкие объекты", parameters=dict(min_area=5, thickness=1)),
+                 dict(name_ru="Только крупные", parameters=dict(min_area=500, max_objects=20))),
+    ),
+    Method("contour_hulls", "Контуры: выпуклые оболочки", "Находит внешние контуры объектов и рисует convex hull.",
+        "Границы и контуры", s05.contour_hulls, (
+            integer("input_threshold", "Порог входной маски", 127, 0, 255, 1),
+            boolean("invert", "Выделять тёмные объекты"),
+            integer("min_area", "Мин. геометрическая площадь", 40, 0, 1000000, 1,
+                    "Площадь контура в пикселях² (cv2.contourArea), не число белых пикселей.", unit="px²"),
+            integer("max_objects", "Макс. объектов", 50, 1, 200, 1),
+            integer("thickness", "Толщина линии", 2, 1, 10, 1, unit="px"),
+        ), result_type="OVERLAY", use_cases=("Поиск и визуализация отдельных областей на однородном фоне",),
+        limitations=("Обрабатываются только внешние контуры; при касании объекты могут объединиться.",
+                     "Цвет выделения фиксирован; координаты соответствуют исходному размеру изображения; лимит 4 млн пикселей."),
+        presets=(dict(name_ru="Мелкие объекты", parameters=dict(min_area=5, thickness=1)),
+                 dict(name_ru="Только крупные", parameters=dict(min_area=500, max_objects=20))),
+    ),
+
 )
 
 REGISTRY = {method.method_id: method for method in METHODS}
@@ -478,10 +683,23 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
         parameters = parameter_model(method_id).model_validate(supplied).model_dump()
     except (ValidationError, ValueError) as exc:
         raise InvalidParameters(str(exc)) from exc
-    if method_id in ("gaussian_filter", "median_filter", "bilateral_filter"):
+    if method_id in ("gaussian_filter", "median_filter", "bilateral_filter", "box_blur",
+                     "erosion", "dilation", "opening", "closing", "morph_gradient",
+                     "sobel_edges", "laplacian_edges"):
         key = "diameter" if method_id == "bilateral_filter" else "kernel_size"
         if parameters[key] % 2 != 1:
             raise InvalidParameters(f"{key}: размер ядра должен быть нечётным")
+    if method_id in ("otsu_threshold", "canny_edges"):
+        if parameters["blur_size"] % 2 != 1:
+            raise InvalidParameters("blur_size: размер размытия должен быть нечётным")
+    if method_id in ("adaptive_mean_threshold", "adaptive_gaussian_threshold"):
+        if parameters["block_size"] % 2 != 1:
+            raise InvalidParameters("block_size: размер окна должен быть нечётным")
+    if method_id == "canny_edges":
+        if parameters["aperture_size"] % 2 != 1:
+            raise InvalidParameters("aperture_size: ядро Canny должно быть нечётным")
+        if parameters["low_threshold"] >= parameters["high_threshold"]:
+            raise InvalidParameters("Нижний порог Canny должен быть меньше верхнего")
     if method_id == "linear_contrast":
         if parameters["contrast_out_min"] >= parameters["contrast_out_max"]:
             raise InvalidParameters("Выходной минимум должен быть меньше максимума")

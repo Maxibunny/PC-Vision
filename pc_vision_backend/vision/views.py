@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET
 
 from vision.core.executor import UnknownMethod, execute
 from vision.core.image_io import InvalidImage, as_data_uri, read_image
-from vision.core.registry import InvalidParameters, catalog
+from vision.core.registry import REGISTRY, InvalidParameters, catalog
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ def process_image(request):
         elapsed = round((time.monotonic() - start) * 1000)
         return JsonResponse({
             "original": as_data_uri(image),
-            "processed": as_data_uri(processed),
+            "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY")),
             "method": method_id,
             "duration_ms": elapsed,
         })

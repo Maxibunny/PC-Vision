@@ -17,6 +17,10 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None):
     # NLM's 21x21 search window is expensive on a synchronous endpoint.
     if method_id == "nlm_denoise" and image.width * image.height > 2_000_000 and parameters["strength"] > 0:
         raise InvalidParameters("NLM ограничен 2 млн пикселей; уменьшите фотографию или используйте bilateral/Gaussian")
+    # Contour enumeration on highly fragmented masks can create a huge list
+    # before filtering. Limit synchronous contour requests independently.
+    if method_id in ("contour_boxes", "contour_hulls") and image.width * image.height > 4_000_000:
+        raise InvalidParameters("Поиск контуров ограничен 4 млн пикселей; уменьшите изображение")
     # Прогнозируем размер ДО затратного ресайза/поворота и выделения памяти.
     width, height = image.size
     if method_id == "scale":

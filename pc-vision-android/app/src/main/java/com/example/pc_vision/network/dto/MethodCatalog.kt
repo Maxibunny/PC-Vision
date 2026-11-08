@@ -14,6 +14,7 @@ data class MethodDto(
     @SerializedName("name_ru") val nameRu: String = "",
     @SerializedName("description_ru") val descriptionRu: String = "",
     val category: String = "",
+    @SerializedName("output_types") val outputTypes: List<String> = emptyList(),
     val parameters: List<ParameterDto> = emptyList(),
     @SerializedName("use_cases") val useCases: List<String> = emptyList(),
     val limitations: List<String> = emptyList(),

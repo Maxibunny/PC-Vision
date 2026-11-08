@@ -27,7 +27,11 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
     }
 
     // Keep the UI consistent with the server's odd-kernel validation.
-    if (method.methodId in setOf("gaussian_filter", "median_filter", "bilateral_filter")) {
+    if (method.methodId in setOf(
+            "gaussian_filter", "median_filter", "bilateral_filter", "box_blur",
+            "erosion", "dilation", "opening", "closing", "morph_gradient",
+            "sobel_edges", "laplacian_edges"
+        )) {
         val kernelKey = if (method.methodId == "bilateral_filter") "diameter" else "kernel_size"
         val kernel = value(kernelKey)
         if (kernel != null && kernel.isFinite() && kernel % 2.0 != 1.0) {
@@ -35,6 +39,29 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
         }
     }
 
+    if (method.methodId in setOf("otsu_threshold", "canny_edges")) {
+        val blur = value("blur_size")
+        if (blur != null && blur.isFinite() && blur % 2.0 != 1.0) {
+            errors.add("Предварительное размытие: размер должен быть нечётным")
+        }
+    }
+    if (method.methodId in setOf("adaptive_mean_threshold", "adaptive_gaussian_threshold")) {
+        val block = value("block_size")
+        if (block != null && block.isFinite() && block % 2.0 != 1.0) {
+            errors.add("Локальный порог: размер окна должен быть нечётным")
+        }
+    }
+    if (method.methodId == "canny_edges") {
+        val aperture = value("aperture_size")
+        if (aperture != null && aperture.isFinite() && aperture % 2.0 != 1.0) {
+            errors.add("Canny: размер ядра Sobel должен быть нечётным")
+        }
+        val low = value("low_threshold")
+        val high = value("high_threshold")
+        if (low != null && high != null && low >= high) {
+            errors.add("Canny: нижний порог должен быть меньше верхнего")
+        }
+    }
     if (method.methodId == "white_balance" &&
         !Regex("^#[0-9a-fA-F]{6}$").matches(raw("neutral_hex"))) {
         errors.add("Цвет нейтральной области: используйте HEX #RRGGBB")

@@ -46,11 +46,12 @@ def read_image(uploaded):
         raise InvalidImage("Файл повреждён или не является допустимым изображением") from exc
 
 
-def as_data_uri(image: Image.Image) -> str:
+def as_data_uri(image: Image.Image, *, force_png: bool = False) -> str:
     import base64
     buffer = io.BytesIO()
-    # Прозрачность нельзя кодировать JPEG: используем PNG без потери alpha.
-    if "A" in image.getbands():
+    # Binary masks and contour overlays must not be lossy JPEG. Grayscale MASK
+    # is kept as 8-bit L PNG, so 0/255 labels survive export and re-import.
+    if force_png or "A" in image.getbands():
         image.save(buffer, format="PNG")
         mime = "image/png"
     else:

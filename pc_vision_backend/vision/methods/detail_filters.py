@@ -128,3 +128,28 @@ def nlm_denoise(image: Image.Image, h_luma: float = 7.0,
                                                    templateWindowSize=7, searchWindowSize=21)
         processed = cv2.cvtColor(filtered, cv2.COLOR_BGR2RGB)
     return _blend(image, processed, strength)
+
+
+def box_blur(image: Image.Image, kernel_size: int = 5,
+             strength: float = 1.0) -> Image.Image:
+    """Normalized uniform box blur for fast baseline smoothing (not edge-preserving)."""
+    if strength == 0:
+        return image.copy()
+    data, _ = _split(image)
+    filtered = cv2.blur(data, (kernel_size, kernel_size), borderType=cv2.BORDER_REFLECT_101)
+    return _blend(image, filtered, strength)
+
+
+def high_boost_sharpen(image: Image.Image, radius: float = 1.0,
+                       amount: float = 0.8, threshold: int = 3) -> Image.Image:
+    """Thresholded Gaussian high-boost on 8-bit RGB; gain is dimensionless."""
+    if amount <= 0:
+        return image.copy()
+    data, alpha = _split(image)
+    blurred = cv2.GaussianBlur(data, (0, 0), sigmaX=radius, sigmaY=radius,
+                               borderType=cv2.BORDER_REFLECT_101)
+    delta = data.astype(np.float32) - blurred.astype(np.float32)
+    if threshold > 0:
+        delta[np.abs(delta) < threshold] = 0
+    filtered = np.clip(data.astype(np.float32) + amount * delta, 0, 255).round().astype(np.uint8)
+    return _join(filtered, alpha)
