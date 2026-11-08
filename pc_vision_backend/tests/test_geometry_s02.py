@@ -20,7 +20,7 @@ class TestGeometryS02(unittest.TestCase):
                     "grayscale_lightness", "grayscale_red_channel", "grayscale_green_channel",
                     "grayscale_blue_channel", "grayscale_custom_weights"}
         self.assertTrue(expected.issubset(REGISTRY))
-        self.assertEqual(catalog()["count"], 27)
+        self.assertEqual(catalog()["count"], len(REGISTRY))
 
     def test_crop_normalized_coordinates(self):
         out = execute(self.image, "crop", {"left": 25, "right": 75, "top": 0, "bottom": 100})

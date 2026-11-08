@@ -39,7 +39,9 @@ def read_image(uploaded):
                 source.load()
                 # EXIF ориентация применяется перед всеми методами.
                 image = ImageOps.exif_transpose(source)
-                return image.convert("RGB")
+                # Сохраняем альфа-канал PNG/WebP для методов, умеющих RGBA.
+                has_alpha = "A" in image.getbands() or "transparency" in image.info
+                return image.convert("RGBA" if has_alpha else "RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
         raise InvalidImage("Файл повреждён или не является допустимым изображением") from exc
 
@@ -47,5 +49,11 @@ def read_image(uploaded):
 def as_data_uri(image: Image.Image) -> str:
     import base64
     buffer = io.BytesIO()
-    image.convert("RGB").save(buffer, format="JPEG", quality=95)
-    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    # Прозрачность нельзя кодировать JPEG: используем PNG без потери alpha.
+    if "A" in image.getbands():
+        image.save(buffer, format="PNG")
+        mime = "image/png"
+    else:
+        image.convert("RGB").save(buffer, format="JPEG", quality=95)
+        mime = "image/jpeg"
+    return "data:" + mime + ";base64," + base64.b64encode(buffer.getvalue()).decode("ascii")

@@ -1,17 +1,33 @@
 package com.example.pc_vision.ui.screens
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.pc_vision.network.dto.MethodDto
-import com.example.pc_vision.network.dto.ParameterDto
-import kotlin.math.roundToInt
 
-/** Экран одного метода. Создаётся непосредственно из /api/methods/. */
+/** Отдельный экран метода. Поля, ограничения и пресеты приходят с Django. */
 @Composable
 fun DynamicMethodSettingsScreen(
     method: MethodDto,
@@ -22,111 +38,99 @@ fun DynamicMethodSettingsScreen(
     onBack: () -> Unit,
     onApply: () -> Unit
 ) {
-    val valid = method.parameters.all { param ->
-        val value = values[param.key] ?: param.defaultText
-        when (param.type) {
-            "float", "integer" -> {
-                val number = value.replace(',', '.').toDoubleOrNull()
-                number != null && number.isFinite() &&
-                    (param.type != "integer" || number % 1.0 == 0.0) &&
-                    (param.minValue == null || number >= param.minValue) &&
-                    (param.maxValue == null || number <= param.maxValue)
-            }
-            "enum" -> value in param.choices
-            else -> true
-        }
-    }
-    val cropBoundsValid = if (method.methodId == "crop") {
-        val left = values["left"]?.toDoubleOrNull() ?: 0.0
-        val top = values["top"]?.toDoubleOrNull() ?: 0.0
-        val right = values["right"]?.toDoubleOrNull() ?: 100.0
-        val bottom = values["bottom"]?.toDoubleOrNull() ?: 100.0
-        left < right && top < bottom
-    } else true
-    val weightsValid = if (method.methodId == "grayscale_custom_weights" &&
-        (values["normalize"] ?: "true").equals("true", ignoreCase = true)) {
-        listOf("r_weight", "g_weight", "b_weight")
-            .sumOf { key -> (values[key] ?: method.parameters.firstOrNull { it.key == key }?.defaultText)
-                ?.toDoubleOrNull() ?: 0.0 } > 0.0
-    } else true
-    val canApply = valid && cropBoundsValid && weightsValid
+    val errors = formErrors(method, values)
+    val grouped = method.parameters.groupBy { it.group.ifBlank { "Основные параметры" } }
 
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        TextButton(onClick = onBack) { Text("‹ К списку методов") }
-        Text(method.nameRu, style = MaterialTheme.typography.headlineSmall)
-        Text(method.descriptionRu, style = MaterialTheme.typography.bodyMedium)
-        method.parameters.forEach { p ->
-            ParameterField(p, values[p.key] ?: p.defaultText, onChange = { onChange(p.key, it) })
-        }
-        if (method.parameters.isEmpty()) {
-            Text("Для этого метода дополнительных параметров нет.")
-        }
-        if (message.startsWith("Ошибка")) {
-            Text(message, color = MaterialTheme.colorScheme.error)
-        }
-        Button(
-            modifier = Modifier.fillMaxWidth(),
-            enabled = canApply && !loading,
-            onClick = onApply
+    Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Text("Применить")
-        }
-        if (!canApply) Text("Проверьте значения и взаимные ограничения параметров.", color = MaterialTheme.colorScheme.error)
-    }
-}
+            TextButton(onClick = onBack, enabled = !loading) { Text("‹ К методам") }
+            Text(method.nameRu, style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold)
+            Text(method.descriptionRu, style = MaterialTheme.typography.bodyMedium)
+            Text(method.category, style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
 
-@Composable
-private fun ParameterField(p: ParameterDto, value: String, onChange: (String) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(p.nameRu, style = MaterialTheme.typography.titleSmall)
-            when (p.type) {
-                "boolean" -> {
-                    Switch(
-                        checked = value.equals("true", ignoreCase = true),
-                        onCheckedChange = { onChange(it.toString()) }
-                    )
-                }
-                "enum" -> {
-                    p.choices.forEach { option ->
-                        Row {
-                            RadioButton(selected = value == option, onClick = { onChange(option) })
-                            TextButton(onClick = { onChange(option) }) { Text(option) }
-                        }
+            if (method.useCases.isNotEmpty()) {
+                Card(colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))) {
+                    Column(modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Когда применять", style = MaterialTheme.typography.titleSmall)
+                        method.useCases.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
                     }
                 }
-                "float", "integer" -> {
-                    val min = p.minValue
-                    val max = p.maxValue
-                    val parsed = value.replace(',', '.').toFloatOrNull()
-                    if (min != null && max != null && max > min) {
-                        Slider(
-                            value = (parsed ?: min).coerceIn(min, max),
-                            onValueChange = { newValue ->
-                                if (p.type == "integer") onChange(newValue.roundToInt().toString())
-                                else onChange("%.3f".format(java.util.Locale.US, newValue))
-                            },
-                            valueRange = min..max
+            }
+
+            if (method.presets.isNotEmpty()) {
+                Text("Быстрые настройки", style = MaterialTheme.typography.titleMedium)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    method.presets.forEach { preset ->
+                        val parameterValues = preset.parameters.mapValues { (_, v) -> v.asString }
+                        FilterChip(
+                            selected = parameterValues.all { (k, v) -> (values[k] ?: "") == v },
+                            enabled = !loading,
+                            onClick = { parameterValues.forEach { (k, v) -> onChange(k, v) } },
+                            label = { Text(preset.nameRu) }
                         )
                     }
-                    OutlinedTextField(
-                        value = value, onValueChange = onChange,
-                        label = { Text(if (p.type == "integer") "Целое значение" else "Числовое значение") },
-                        isError = parsed == null || !parsed.isFinite() ||
-                            (min != null && parsed < min) || (max != null && parsed > max) ||
-                            (p.type == "integer" && parsed % 1f != 0f),
-                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Параметры", style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = {
+                    method.parameters.forEach { onChange(it.key, it.defaultText) }
+                }, enabled = !loading) { Text("Сбросить всё") }
+            }
+            grouped.forEach { (group, parameters) ->
+                Text(group, style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                parameters.forEach { param ->
+                    DynamicParameterControl(
+                        parameter = param,
+                        value = values[param.key] ?: param.defaultText,
+                        onChange = { onChange(param.key, it) }
                     )
                 }
-                else -> OutlinedTextField(
-                    value = value, onValueChange = onChange,
-                    singleLine = false, modifier = Modifier.fillMaxWidth()
-                )
+            }
+            if (method.parameters.isEmpty()) {
+                Text("Метод не требует дополнительных параметров.",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            if (method.limitations.isNotEmpty()) {
+                Card(colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))) {
+                    Column(modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Ограничения и артефакты", style = MaterialTheme.typography.titleSmall)
+                        method.limitations.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            errors.take(2).forEach { Text(it, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error) }
+            if (message.startsWith("Ошибка")) {
+                Text(message, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = errors.isEmpty() && !loading,
+                onClick = onApply
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else Text("Применить обработку")
             }
         }
     }

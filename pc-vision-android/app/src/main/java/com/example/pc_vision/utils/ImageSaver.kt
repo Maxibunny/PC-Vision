@@ -10,28 +10,32 @@ import android.provider.MediaStore
 import java.io.File
 import java.io.FileOutputStream
 
-/** JPEG legacy-результат. Не сообщает об успехе, если запись не завершена. */
+/** Экспорт изображения: PNG для прозрачности, JPEG для обычных результатов. */
 object ImageSaver {
     fun saveBitmapToGallery(
         context: Context,
         bitmap: Bitmap,
-        displayName: String = "pc_vision_${System.currentTimeMillis()}.jpg"
+        displayName: String = "pc_vision_${System.currentTimeMillis()}.jpg",
+        preserveAlpha: Boolean = false
     ): Boolean = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveMediaStore(context, bitmap, displayName)
+            saveMediaStore(context, bitmap, displayName, preserveAlpha)
         } else {
-            // Для API 24–28 внешний WRITE_EXTERNAL_STORAGE запрашивается в Activity.
-            saveLegacy(context, bitmap, displayName)
+            saveLegacy(context, bitmap, displayName, preserveAlpha)
         }
     } catch (_: Exception) {
         false
     }
 
-    private fun saveMediaStore(context: Context, bitmap: Bitmap, name: String): Boolean {
+    private fun saveMediaStore(
+        context: Context, bitmap: Bitmap, name: String, preserveAlpha: Boolean
+    ): Boolean {
+        val mime = if (preserveAlpha) "image/png" else "image/jpeg"
+        val format = if (preserveAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
             put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PC Vision")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
@@ -39,7 +43,7 @@ object ImageSaver {
         var completed = false
         try {
             resolver.openOutputStream(uri)?.use { stream ->
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)) return false
+                if (!bitmap.compress(format, if (preserveAlpha) 100 else 95, stream)) return false
                 stream.flush()
             } ?: return false
             val doneValues = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
@@ -51,7 +55,11 @@ object ImageSaver {
     }
 
     @Suppress("DEPRECATION")
-    private fun saveLegacy(context: Context, bitmap: Bitmap, name: String): Boolean {
+    private fun saveLegacy(
+        context: Context, bitmap: Bitmap, name: String, preserveAlpha: Boolean
+    ): Boolean {
+        val format = if (preserveAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        val mime = if (preserveAlpha) "image/png" else "image/jpeg"
         val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
         val folder = File(picturesDir, "PC Vision")
         if (!folder.exists() && !folder.mkdirs()) return false
@@ -59,11 +67,11 @@ object ImageSaver {
         var completed = false
         try {
             FileOutputStream(output).use { stream ->
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)) return false
+                if (!bitmap.compress(format, if (preserveAlpha) 100 else 95, stream)) return false
                 stream.flush()
             }
             completed = true
-            MediaScannerConnection.scanFile(context, arrayOf(output.absolutePath), arrayOf("image/jpeg"), null)
+            MediaScannerConnection.scanFile(context, arrayOf(output.absolutePath), arrayOf(mime), null)
             return true
         } finally {
             if (!completed) output.delete()

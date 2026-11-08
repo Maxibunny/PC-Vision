@@ -455,12 +455,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _isSavingResult.value = true
             _saveResultMessage.value = null
 
+            // Сервер возвращает PNG для результатов с alpha; нельзя терять его в JPEG.
+            val preserveAlpha = _processedBase64.value?.startsWith("data:image/png;", ignoreCase = true) == true
+            val extension = if (preserveAlpha) "png" else "jpg"
             val success = withContext(Dispatchers.IO) {
                 try {
                     ImageSaver.saveBitmapToGallery(
                         context = context,
                         bitmap = bitmapToSave,
-                        displayName = "pc_vision_${System.currentTimeMillis()}.jpg"
+                        displayName = "pc_vision_${System.currentTimeMillis()}.$extension",
+                        preserveAlpha = preserveAlpha
                     )
                 } catch (e: Exception) {
                     e.printStackTrace()
