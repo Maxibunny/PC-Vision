@@ -1,0 +1,153 @@
+package com.example.pc_vision
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.example.pc_vision.ui.MainViewModel
+import com.example.pc_vision.ui.screens.PcVisionScreen
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    private val galleryPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.setSelectedGalleryImage(uri)
+    }
+
+    private val storagePermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.saveProcessedImageToGallery(this)
+        else viewModel.notifySavePermissionDenied()
+    }
+
+    private fun saveWithPermission() {
+        if (Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(
+                this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            viewModel.saveProcessedImageToGallery(this)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            val selectedImageUri by viewModel.selectedImageUri.collectAsState()
+            val processedBitmap by viewModel.processedBitmap.collectAsState()
+            val methods by viewModel.catalogMethods.collectAsState()
+            val isLoading by viewModel.isLoading.collectAsState()
+            val message by viewModel.message.collectAsState()
+            val isSavingResult by viewModel.isSavingResult.collectAsState()
+            val saveResultMessage by viewModel.saveResultMessage.collectAsState()
+            val isBackendOnline by viewModel.isBackendOnline.collectAsState()
+            val backendStatusMessage by viewModel.backendStatusMessage.collectAsState()
+
+
+            PcVisionScreen(
+                selectedImageUri = selectedImageUri,
+                processedBitmap = processedBitmap,
+                methodCatalog = methods,
+                onProcessDynamicMethod = viewModel::processDynamicMethod,
+                isLoading = isLoading,
+                message = message,
+                isSavingResult = isSavingResult,
+                saveResultMessage = saveResultMessage,
+                isBackendOnline = isBackendOnline,
+                backendStatusMessage = backendStatusMessage,
+                onCheckBackend = {
+                    viewModel.checkBackendHealth()
+                },
+                onPickGalleryImage = { galleryPicker.launch("image/*") },
+                onSelectAssetImage = { fileName ->
+                    viewModel.setSelectedAssetImage(fileName)
+                },
+                onProcessMethod = {
+                        method,
+                        rsrcHex,
+                        rdstHex,
+                        colorPairs,
+                        gamma,
+                        blurRadius,
+                        strength,
+                        sigma,
+                        grayRWeight,
+                        grayGWeight,
+                        grayBWeight,
+                        grayNormalize,
+                        grayMode,
+                        grayInvert,
+                        contrastMode,
+                        contrastPerChannel,
+                        contrastInMin,
+                        contrastInMax,
+                        contrastOutMin,
+                        contrastOutMax,
+                        contrastClipLow,
+                        contrastClipHigh,
+                        contrastInvert,
+                        gammaGain,
+                        gammaOffset,
+                        gammaChannel,
+                        gammaInvert,
+                        grayWorldStrength,
+                        grayWorldMaxGain,
+                        grayWorldStatistic,
+                        grayWorldPreserveLuminance ->
+                    viewModel.processImage(
+                        method = method,
+                        rsrcHex = rsrcHex,
+                        rdstHex = rdstHex,
+                        colorPairs = colorPairs,
+                        gamma = gamma,
+                        blurRadius = blurRadius,
+                        strength = strength,
+                        sigma = sigma,
+                        grayRWeight = grayRWeight,
+                        grayGWeight = grayGWeight,
+                        grayBWeight = grayBWeight,
+                        grayNormalize = grayNormalize,
+                        grayMode = grayMode,
+                        grayInvert = grayInvert,
+                        contrastMode = contrastMode,
+                        contrastPerChannel = contrastPerChannel,
+                        contrastInMin = contrastInMin,
+                        contrastInMax = contrastInMax,
+                        contrastOutMin = contrastOutMin,
+                        contrastOutMax = contrastOutMax,
+                        contrastClipLow = contrastClipLow,
+                        contrastClipHigh = contrastClipHigh,
+                        contrastInvert = contrastInvert,
+                        gammaGain = gammaGain,
+                        gammaOffset = gammaOffset,
+                        gammaChannel = gammaChannel,
+                        gammaInvert = gammaInvert,
+                        grayWorldStrength = grayWorldStrength,
+                        grayWorldMaxGain = grayWorldMaxGain,
+                        grayWorldStatistic = grayWorldStatistic,
+                        grayWorldPreserveLuminance = grayWorldPreserveLuminance
+                    )
+                },
+                onSaveResult = {
+                    saveWithPermission()
+                }
+            )
+        }
+    }
+
+}

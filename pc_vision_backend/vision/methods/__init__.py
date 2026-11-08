@@ -8,5 +8,4 @@ from . import color_correction
 from . import gray_world
 from . import linear_contrast
 from . import gamma_correction
-from . import brightness_piecewise
-from . import brightness_spline
+from . import blur

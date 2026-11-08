@@ -1,0 +1,71 @@
+package com.example.pc_vision.network
+
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
+import com.example.pc_vision.network.dto.MethodCatalogResponse
+import retrofit2.http.PartMap
+import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.POST
+import retrofit2.http.Part
+
+interface VisionApiService {
+
+    @GET("api/health/")
+    suspend fun health(): ResponseBody
+
+    @GET("api/methods/")
+    suspend fun methods(): MethodCatalogResponse
+
+    @Multipart
+    @POST("api/process-image/")
+    suspend fun processImageDynamic(
+        @Part image: MultipartBody.Part,
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>
+    ): ProcessImageResponse
+
+    @Multipart
+    @POST("api/process-image/")
+    suspend fun processImage(
+        @Part image: MultipartBody.Part,
+        @Part("method") method: RequestBody,
+
+        @Part("gamma") gamma: RequestBody? = null,
+        @Part("radius") radius: RequestBody? = null,
+
+        @Part("Rsrc") rsrc: RequestBody? = null,
+        @Part("Rdst") rdst: RequestBody? = null,
+        @Part("color_pairs") colorPairs: RequestBody? = null,
+        @Part("strength") strength: RequestBody? = null,
+        @Part("sigma") sigma: RequestBody? = null,
+
+        @Part("gray_r_weight") grayRWeight: RequestBody? = null,
+        @Part("gray_g_weight") grayGWeight: RequestBody? = null,
+        @Part("gray_b_weight") grayBWeight: RequestBody? = null,
+        @Part("gray_normalize") grayNormalize: RequestBody? = null,
+
+        @Part("gray_mode") grayMode: RequestBody? = null,
+        @Part("gray_invert") grayInvert: RequestBody? = null,
+
+        @Part("contrast_mode") contrastMode: RequestBody? = null,
+        @Part("contrast_per_channel") contrastPerChannel: RequestBody? = null,
+        @Part("contrast_in_min") contrastInMin: RequestBody? = null,
+        @Part("contrast_in_max") contrastInMax: RequestBody? = null,
+        @Part("contrast_out_min") contrastOutMin: RequestBody? = null,
+        @Part("contrast_out_max") contrastOutMax: RequestBody? = null,
+        @Part("contrast_clip_low") contrastClipLow: RequestBody? = null,
+        @Part("contrast_clip_high") contrastClipHigh: RequestBody? = null,
+        @Part("contrast_invert") contrastInvert: RequestBody? = null,
+
+        @Part("gamma_gain") gammaGain: RequestBody? = null,
+        @Part("gamma_offset") gammaOffset: RequestBody? = null,
+        @Part("gamma_channel") gammaChannel: RequestBody? = null,
+        @Part("gamma_invert") gammaInvert: RequestBody? = null,
+
+        @Part("gray_world_strength") grayWorldStrength: RequestBody? = null,
+        @Part("gray_world_max_gain") grayWorldMaxGain: RequestBody? = null,
+        @Part("gray_world_statistic") grayWorldStatistic: RequestBody? = null,
+        @Part("gray_world_preserve_luminance") grayWorldPreserveLuminance: RequestBody? = null
+    ): ProcessImageResponse
+}

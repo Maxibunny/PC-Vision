@@ -1,0 +1,166 @@
+package com.example.pc_vision.ui.screens
+
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+/** Просмотр оригинала/результата, жесты и экспорт. */
+@Composable
+internal fun ResultDesignScreen(
+    title: String,
+    originalBitmap: Bitmap?,
+    processedBitmap: Bitmap?,
+    isLoading: Boolean,
+    isSavingResult: Boolean,
+    saveResultMessage: String?,
+    message: String,
+    onBack: () -> Unit,
+    onChangeMethod: () -> Unit,
+    onSave: () -> Unit
+) {
+    var viewMode by remember { mutableStateOf(ResultViewMode.Processed) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 22.dp)
+            .padding(top = 18.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        ScreenTopBar(title = title, onBack = onBack)
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToggleButton("Результат", viewMode == ResultViewMode.Processed, { viewMode = ResultViewMode.Processed }, Modifier.weight(1f))
+            ToggleButton("Оригинал", viewMode == ResultViewMode.Original, { viewMode = ResultViewMode.Original }, Modifier.weight(1f))
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .pointerInput(Unit) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { totalDrag = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            totalDrag += dragAmount
+                            when {
+                                totalDrag >= 70f -> {
+                                    viewMode = ResultViewMode.Original
+                                    totalDrag = 0f
+                                    change.consume()
+                                }
+                                totalDrag <= -70f -> {
+                                    viewMode = ResultViewMode.Processed
+                                    totalDrag = 0f
+                                    change.consume()
+                                }
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                isLoading -> ResultPlaceholder(text = "Обработка изображения...", isLoading = true)
+                viewMode == ResultViewMode.Processed && processedBitmap != null -> {
+                    Image(
+                        bitmap = processedBitmap.asImageBitmap(),
+                        contentDescription = "Processed image",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+                viewMode == ResultViewMode.Original && originalBitmap != null -> {
+                    Image(
+                        bitmap = originalBitmap.asImageBitmap(),
+                        contentDescription = "Original image",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+                else -> ResultPlaceholder(text = "Нет изображения", isLoading = false)
+            }
+        }
+
+        Text(
+            text = if (viewMode == ResultViewMode.Processed) "Смахните вправо, чтобы увидеть оригинал" else "Смахните влево, чтобы вернуться к результату",
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
+
+        AnimatedVisibility(visible = !saveResultMessage.isNullOrBlank() || message.isNotBlank() || isSavingResult) {
+            StatusCard(
+                text = when {
+                    isSavingResult -> "Сохранение результата..."
+                    !saveResultMessage.isNullOrBlank() -> saveResultMessage
+                    else -> message
+                },
+                isLoading = isSavingResult,
+                isError = message.startsWith("Ошибка")
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalButton(
+                onClick = onChangeMethod,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = CardWhite, contentColor = TextPrimary)
+            ) {
+                Text(text = "↻ Изменить метод", fontWeight = FontWeight.Bold)
+            }
+
+            Button(
+                onClick = onSave,
+                enabled = processedBitmap != null && !isSavingResult,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = Color.White,
+                    disabledContainerColor = SoftBorder,
+                    disabledContentColor = TextSecondary
+                )
+            ) {
+                Text(text = "↓ Скачать", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+

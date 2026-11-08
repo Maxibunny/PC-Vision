@@ -1,27 +1,47 @@
-# vision/methods/grayscale_average.py
-"""
-grayscale_average.apply(image: PIL.Image.Image) -> PIL.Image.Image
-
-Полутоновое (среднее).
-Метод: вычисляет среднее арифметическое трех каналов (R,G,B).
-
-Возвращает PIL.Image в режиме 'L'.
-"""
-
 from PIL import Image
 import numpy as np
 
-def apply(pil_image: Image.Image) -> Image.Image:
-    # Конвертируем PIL -> numpy (RGB)
+
+def apply(
+    pil_image: Image.Image,
+    mode: str = "average",
+    invert: bool = False
+) -> Image.Image:
+    """
+    Полутоновое изображение с выбором формулы.
+
+    mode:
+    - average   -> (R + G + B) / 3
+    - lightness -> (max(R,G,B) + min(R,G,B)) / 2
+    - max       -> max(R,G,B)
+    - min       -> min(R,G,B)
+
+    invert:
+    - False -> обычный результат
+    - True  -> инверсия результата
+    """
+
     rgb = pil_image.convert("RGB")
-    arr = np.array(rgb).astype(np.float32)  # H x W x 3
+    arr = np.array(rgb).astype(np.float32)
 
-    # Извлекаем каналы
-    R = arr[:, :, 0]
-    G = arr[:, :, 1]
-    B = arr[:, :, 2]
+    r = arr[:, :, 0]
+    g = arr[:, :, 1]
+    b = arr[:, :, 2]
 
-    # Простое среднее (в точности как в Jupyter)
-    gray = ((R + G + B) / 3).astype(np.uint8)
+    mode = (mode or "average").strip().lower()
 
-    return Image.fromarray(gray)
+    if mode == "lightness":
+        gray = (np.maximum.reduce([r, g, b]) + np.minimum.reduce([r, g, b])) / 2.0
+    elif mode == "max":
+        gray = np.maximum.reduce([r, g, b])
+    elif mode == "min":
+        gray = np.minimum.reduce([r, g, b])
+    else:
+        gray = (r + g + b) / 3.0
+
+    gray = np.clip(gray, 0, 255)
+
+    if invert:
+        gray = 255 - gray
+
+    return Image.fromarray(gray.astype(np.uint8), mode="L")

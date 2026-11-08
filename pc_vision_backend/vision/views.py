@@ -1,90 +1,62 @@
+"""REST-контроллеры: маршруты не содержат реализаций CV алгоритмов."""
+import logging
+import time
+import uuid
+
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
-from PIL import Image
-import io, base64, traceback
+from django.views.decorators.http import require_GET
 
-# Импорт твоих методов
-from .methods import (
-    flip_horizontal,
-    grayscale_weighted,
-    grayscale_average,
-    color_correction,
-    gray_world,
-    linear_contrast,
-    gamma_correction,
-    brightness_piecewise,
-    brightness_spline,
-)
+from vision.core.executor import UnknownMethod, execute
+from vision.core.image_io import InvalidImage, as_data_uri, read_image
+from vision.core.registry import InvalidParameters, catalog
+
+logger = logging.getLogger(__name__)
+
+
+def api_error(code: str, message: str, status: int) -> JsonResponse:
+    return JsonResponse({"code": code, "error": message, "user_message": message,
+                         "debug_id": str(uuid.uuid4())}, status=status)
+
+
+@require_GET
+def health(request):
+    return JsonResponse({"status": "ok", "message": "PC Vision backend is running"})
+
+
+@require_GET
+def methods_catalog(request):
+    return JsonResponse(catalog())
 
 
 @csrf_exempt
 def process_image(request):
-    """
-    Обработчик API для обработки изображения.
-    Принимает POST-запрос с файлом 'image' и параметром 'method'.
-    """
-
+    """Совместимый контракт multipart: image + method + legacy-параметры."""
     if request.method != "POST":
-        return JsonResponse({"error": "Только POST-запросы поддерживаются"}, status=405)
-
+        return api_error("METHOD_NOT_ALLOWED", "Требуется POST", 405)
     if "image" not in request.FILES:
-        return JsonResponse({"error": "Файл изображения не передан"}, status=400)
-
+        return api_error("INVALID_IMAGE", "Файл изображения не передан", 400)
     try:
-        uploaded_file = request.FILES["image"]
-        pil_image = Image.open(uploaded_file).convert("RGB")
-
-        method_name = request.POST.get("method", "grayscale_weighted")
-
-        # Выбор метода
-        if method_name == "grayscale_average":
-            processed_image = grayscale_average.apply(pil_image)
-        elif method_name == "flip_horizontal":
-            processed_image = flip_horizontal.apply(pil_image)
-        elif method_name == "color_correction":
-            Rsrc = request.POST.get("Rsrc", "0,0,0")
-            Rdst = request.POST.get("Rdst", "0,0,0")
-            Rsrc = tuple(map(int, Rsrc.split(",")))
-            Rdst = tuple(map(int, Rdst.split(",")))
-            processed_image = color_correction.apply(pil_image, Rsrc, Rdst)
-        elif method_name == "gray_world":
-            processed_image = gray_world.apply(pil_image)
-        elif method_name == "linear_contrast":
-            processed_image = linear_contrast.apply(pil_image)
-        elif method_name == "gamma_correction":
-            gamma = float(request.POST.get("gamma", "1.0"))
-            processed_image = gamma_correction.apply(pil_image, gamma)
-        elif method_name == "brightness_piecewise":
-            points_str = request.POST.get("points", "0,50;128,200;255,255")
-            points = [tuple(map(int, p.split(","))) for p in points_str.split(";")]
-            processed_image = brightness_piecewise.apply(pil_image, points)
-        elif method_name == "brightness_spline":
-            points_str = request.POST.get("points", "0,0;128,128;255,255")
-            points = [tuple(map(int, p.split(","))) for p in points_str.split(";")]
-            processed_image = brightness_spline.apply(pil_image, points)
-        else:
-            processed_image = grayscale_weighted.apply(pil_image)
-
-        # Сериализация изображений в base64
-        buf_original = io.BytesIO()
-        buf_processed = io.BytesIO()
-        pil_image.save(buf_original, format="JPEG")
-        processed_image.save(buf_processed, format="JPEG")
-
-        original_b64 = base64.b64encode(buf_original.getvalue()).decode("utf-8")
-        processed_b64 = base64.b64encode(buf_processed.getvalue()).decode("utf-8")
-
+        image = read_image(request.FILES["image"])
+        method_id = request.POST.get("method", "grayscale_weighted")
+        supplied = {key: request.POST.get(key) for key in request.POST if key != "method"}
+        start = time.monotonic()
+        processed = execute(image, method_id, supplied)
+        elapsed = round((time.monotonic() - start) * 1000)
         return JsonResponse({
-            "original": f"data:image/jpeg;base64,{original_b64}",
-            "processed": f"data:image/jpeg;base64,{processed_b64}",
-            "method": method_name
+            "original": as_data_uri(image),
+            "processed": as_data_uri(processed),
+            "method": method_id,
+            "duration_ms": elapsed,
         })
-
-    except Exception as e:
-        # Теперь выводим стек ошибки прямо в JSON, чтобы видеть причину
-        error_trace = traceback.format_exc()
-        print("Ошибка при обработке изображения:\n", error_trace)
-        return JsonResponse({
-            "error": f"Ошибка обработки изображения: {str(e)}",
-            "traceback": error_trace
-        }, status=500)
+    except InvalidImage as exc:
+        return api_error("INVALID_IMAGE", str(exc), 400)
+    except UnknownMethod as exc:
+        return api_error("UNKNOWN_METHOD", str(exc), 400)
+    except InvalidParameters as exc:
+        # Не возвращаем внутренние traceback и детали несвязанных полей.
+        logger.info("Некорректные параметры метода: %s", exc)
+        return api_error("INVALID_PARAM", "Некорректные параметры метода. Проверьте диапазоны и значения.", 400)
+    except Exception:
+        logger.exception("Ошибка обработки изображения")
+        return api_error("PROCESSING_FAILED", "Не удалось обработать изображение", 500)

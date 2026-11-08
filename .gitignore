@@ -1,0 +1,25 @@
+# Build caches / generated files (Git root is C:/Mehmat/vision)
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.venv/
+**/venv/
+**/.gradle/
+**/.kotlin/
+**/build/
+**/node_modules/
+**/dist/
+**/.idea/
+!**/.run/
+**/local.properties
+**/.env
+**/.env.*
+**/*.log
+**/*.apk
+**/*.aab
+**/db.sqlite3
+**/db.sqlite3-*
+**/media/
+**/*.lnk
+**/*.pcvision_backup_*
+**/PC_VISION_DIAGNOSTICS.txt

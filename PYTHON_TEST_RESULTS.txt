@@ -1,0 +1,2 @@
+PC Vision package 02: 38/38 unit tests OK (backend/tests).
+Django HTTP and Android Gradle builds not executed in this container.

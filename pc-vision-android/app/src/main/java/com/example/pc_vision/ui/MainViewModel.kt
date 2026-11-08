@@ -1,0 +1,590 @@
+package com.example.pc_vision.ui
+
+import android.app.Application
+import android.content.ContentResolver
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.pc_vision.network.RetrofitInstance
+import com.example.pc_vision.network.dto.MethodDto
+import com.example.pc_vision.utils.ImageSaver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import retrofit2.HttpException
+import java.io.IOException
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.io.FileOutputStream
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val _selectedImageUri = MutableStateFlow<Uri?>(null)
+    val selectedImageUri: StateFlow<Uri?> = _selectedImageUri
+
+    private val _processedBase64 = MutableStateFlow<String?>(null)
+    private val _processedBitmap = MutableStateFlow<Bitmap?>(null)
+    val processedBitmap: StateFlow<Bitmap?> = _processedBitmap
+
+    private val _catalogMethods = MutableStateFlow<List<MethodDto>>(emptyList())
+    val catalogMethods: StateFlow<List<MethodDto>> = _catalogMethods
+
+    private var processingJob: Job? = null
+    val processedBase64: StateFlow<String?> = _processedBase64
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading
+
+    private val _message = MutableStateFlow("")
+    val message: StateFlow<String> = _message
+
+    private val _isSavingResult = MutableStateFlow(false)
+    val isSavingResult: StateFlow<Boolean> = _isSavingResult
+
+    private val _saveResultMessage = MutableStateFlow<String?>(null)
+    val saveResultMessage: StateFlow<String?> = _saveResultMessage
+
+    private val _isBackendOnline = MutableStateFlow(false)
+    val isBackendOnline: StateFlow<Boolean> = _isBackendOnline
+
+    private val _backendStatusMessage = MutableStateFlow("Проверка backend...")
+    val backendStatusMessage: StateFlow<String> = _backendStatusMessage
+
+    init {
+        checkBackendHealth()
+    }
+
+    fun checkBackendHealth() {
+        viewModelScope.launch {
+            try {
+                _backendStatusMessage.value = "Проверка backend..."
+                RetrofitInstance.api.health()
+                _catalogMethods.value = try {
+                    RetrofitInstance.api.methods().methods
+                } catch (_: Exception) { emptyList() }
+                _isBackendOnline.value = true
+                _backendStatusMessage.value = "Backend подключен"
+            } catch (e: Exception) {
+                _isBackendOnline.value = false
+                _backendStatusMessage.value =
+                    "Backend не подключен. Запустите 02_START_DJANGO.cmd на компьютере"
+            }
+        }
+    }
+
+    /** Photo Picker / GetContent: копируем URI в приватный cache без прямых файловых путей. */
+    fun setSelectedGalleryImage(uri: Uri) {
+        processingJob?.cancel()
+        _isLoading.value = false
+        viewModelScope.launch {
+            try {
+                val copied = withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    val extension = when (app.contentResolver.getType(uri)?.lowercase()) {
+                        "image/png" -> ".png"
+                        "image/webp" -> ".webp"
+                        else -> ".jpg"
+                    }
+                    val target = File.createTempFile("pcvision_gallery_", extension, app.cacheDir)
+                    try {
+                        app.contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(target).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                var count = 0L
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    count += read
+                                    if (count > 12L * 1024 * 1024) {
+                                        throw IOException("Фотография больше 12 МиБ")
+                                    }
+                                    output.write(buffer, 0, read)
+                                }
+                            }
+                        } ?: throw IOException("Не удалось прочитать фотографию")
+                        target
+                    } catch (error: Exception) {
+                        target.delete()
+                        throw error
+                    }
+                }
+                _selectedImageUri.value = Uri.fromFile(copied)
+                _processedBase64.value = null
+                _processedBitmap.value = null
+                _saveResultMessage.value = null
+                _message.value = "Фото из галереи выбрано"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Ошибка выбора фотографии: ${error.message}"
+            }
+        }
+    }
+
+    fun setSelectedAssetImage(fileName: String) {
+        processingJob?.cancel()
+        _isLoading.value = false
+        viewModelScope.launch {
+            try {
+                val context = getApplication<Application>()
+                val input = context.assets.open("sprite/$fileName")
+                val extension = fileName.substringAfterLast('.', "jpg")
+                val tempFile = File(
+                    context.cacheDir,
+                    "selected_asset_${System.currentTimeMillis()}.$extension"
+                )
+
+                withContext(Dispatchers.IO) {
+                    FileOutputStream(tempFile).use { output -> input.use { it.copyTo(output) } }
+                }
+
+                _selectedImageUri.value = Uri.fromFile(tempFile)
+                _processedBase64.value = null
+                _processedBitmap.value = null
+                _saveResultMessage.value = null
+                _message.value = "Выбрано: $fileName"
+            } catch (e: Exception) {
+                _message.value = "Ошибка выбора изображения: ${e.message}"
+            }
+        }
+    }
+
+    fun processImage(
+        method: String,
+        rsrcHex: String = "#808080",
+        rdstHex: String = "#FFA0A0A0",
+        colorPairs: String = "",
+        gamma: String = "0.7",
+        blurRadius: String = "2.0",
+        strength: String = "1.0",
+        sigma: String = "80.0",
+        grayRWeight: String = "0.299",
+        grayGWeight: String = "0.587",
+        grayBWeight: String = "0.114",
+        grayNormalize: Boolean = true,
+        grayMode: String = "average",
+        grayInvert: Boolean = false,
+
+        contrastMode: String = "auto",
+        contrastPerChannel: Boolean = false,
+        contrastInMin: String = "0",
+        contrastInMax: String = "255",
+        contrastOutMin: String = "0",
+        contrastOutMax: String = "255",
+        contrastClipLow: String = "0",
+        contrastClipHigh: String = "0",
+        contrastInvert: Boolean = false,
+
+        gammaGain: String = "1.0",
+        gammaOffset: String = "0.0",
+        gammaChannel: String = "all",
+        gammaInvert: Boolean = false,
+
+        grayWorldStrength: String = "1.0",
+        grayWorldMaxGain: String = "3.0",
+        grayWorldStatistic: String = "mean",
+        grayWorldPreserveLuminance: Boolean = true
+    ) {
+        val uri = _selectedImageUri.value ?: run {
+            _message.value = "Сначала выбери изображение"
+            return
+        }
+
+        processingJob?.cancel()
+        processingJob = viewModelScope.launch {
+            _isLoading.value = true
+            _message.value = "Обработка..."
+            _saveResultMessage.value = null
+
+            try {
+                val file = withContext(Dispatchers.IO) { uriToFile(getApplication<Application>().contentResolver, uri) }
+                val requestFile = file.asRequestBody("image/*".toMediaTypeOrNull())
+
+                val imagePart = MultipartBody.Part.createFormData(
+                    name = "image",
+                    filename = file.name,
+                    body = requestFile
+                )
+
+                val methodPart = textPart(method)
+
+                val gammaPart = when (method) {
+                    "gamma_correction" -> textPart(gamma)
+                    else -> null
+                }
+
+                val radiusPart = when (method) {
+                    "blur" -> textPart(blurRadius)
+                    else -> null
+                }
+
+                val rsrcPart = when (method) {
+                    "color_correction" -> textPart(hexToRgbCsv(rsrcHex))
+                    else -> null
+                }
+
+                val rdstPart = when (method) {
+                    "color_correction" -> textPart(hexToRgbCsv(rdstHex))
+                    else -> null
+                }
+
+                val colorPairsPart = when {
+                    method == "color_correction" && colorPairs.isNotBlank() -> textPart(colorPairs)
+                    else -> null
+                }
+
+                val strengthPart = when (method) {
+                    "color_correction" -> textPart(strength)
+                    else -> null
+                }
+
+                val sigmaPart = when (method) {
+                    "color_correction" -> textPart(sigma)
+                    else -> null
+                }
+
+                val grayRWeightPart = when (method) {
+                    "grayscale_weighted" -> textPart(grayRWeight)
+                    else -> null
+                }
+
+                val grayGWeightPart = when (method) {
+                    "grayscale_weighted" -> textPart(grayGWeight)
+                    else -> null
+                }
+
+                val grayBWeightPart = when (method) {
+                    "grayscale_weighted" -> textPart(grayBWeight)
+                    else -> null
+                }
+
+                val grayNormalizePart = when (method) {
+                    "grayscale_weighted" -> textPart(if (grayNormalize) "true" else "false")
+                    else -> null
+                }
+
+                val grayModePart = when (method) {
+                    "grayscale_average" -> textPart(grayMode)
+                    else -> null
+                }
+
+                val grayInvertPart = when (method) {
+                    "grayscale_weighted", "grayscale_average" -> textPart(if (grayInvert) "true" else "false")
+                    else -> null
+                }
+
+                val contrastModePart = when (method) {
+                    "linear_contrast" -> textPart(contrastMode)
+                    else -> null
+                }
+
+                val contrastPerChannelPart = when (method) {
+                    "linear_contrast" -> textPart(if (contrastPerChannel) "true" else "false")
+                    else -> null
+                }
+
+                val contrastInMinPart = when (method) {
+                    "linear_contrast" -> textPart(contrastInMin)
+                    else -> null
+                }
+
+                val contrastInMaxPart = when (method) {
+                    "linear_contrast" -> textPart(contrastInMax)
+                    else -> null
+                }
+
+                val contrastOutMinPart = when (method) {
+                    "linear_contrast" -> textPart(contrastOutMin)
+                    else -> null
+                }
+
+                val contrastOutMaxPart = when (method) {
+                    "linear_contrast" -> textPart(contrastOutMax)
+                    else -> null
+                }
+
+                val contrastClipLowPart = when (method) {
+                    "linear_contrast" -> textPart(contrastClipLow)
+                    else -> null
+                }
+
+                val contrastClipHighPart = when (method) {
+                    "linear_contrast" -> textPart(contrastClipHigh)
+                    else -> null
+                }
+
+                val contrastInvertPart = when (method) {
+                    "linear_contrast" -> textPart(if (contrastInvert) "true" else "false")
+                    else -> null
+                }
+
+                val gammaGainPart = when (method) {
+                    "gamma_correction" -> textPart(gammaGain)
+                    else -> null
+                }
+
+                val gammaOffsetPart = when (method) {
+                    "gamma_correction" -> textPart(gammaOffset)
+                    else -> null
+                }
+
+                val gammaChannelPart = when (method) {
+                    "gamma_correction" -> textPart(gammaChannel)
+                    else -> null
+                }
+
+                val gammaInvertPart = when (method) {
+                    "gamma_correction" -> textPart(if (gammaInvert) "true" else "false")
+                    else -> null
+                }
+
+                val grayWorldStrengthPart = when (method) {
+                    "gray_world" -> textPart(grayWorldStrength)
+                    else -> null
+                }
+
+                val grayWorldMaxGainPart = when (method) {
+                    "gray_world" -> textPart(grayWorldMaxGain)
+                    else -> null
+                }
+
+                val grayWorldStatisticPart = when (method) {
+                    "gray_world" -> textPart(grayWorldStatistic)
+                    else -> null
+                }
+
+                val grayWorldPreserveLuminancePart = when (method) {
+                    "gray_world" -> textPart(if (grayWorldPreserveLuminance) "true" else "false")
+                    else -> null
+                }
+
+                val response = RetrofitInstance.api.processImage(
+                    image = imagePart,
+                    method = methodPart,
+                    gamma = gammaPart,
+                    radius = radiusPart,
+                    rsrc = rsrcPart,
+                    rdst = rdstPart,
+                    colorPairs = colorPairsPart,
+                    strength = strengthPart,
+                    sigma = sigmaPart,
+                    grayRWeight = grayRWeightPart,
+                    grayGWeight = grayGWeightPart,
+                    grayBWeight = grayBWeightPart,
+                    grayNormalize = grayNormalizePart,
+                    grayMode = grayModePart,
+                    grayInvert = grayInvertPart,
+                    contrastMode = contrastModePart,
+                    contrastPerChannel = contrastPerChannelPart,
+                    contrastInMin = contrastInMinPart,
+                    contrastInMax = contrastInMaxPart,
+                    contrastOutMin = contrastOutMinPart,
+                    contrastOutMax = contrastOutMaxPart,
+                    contrastClipLow = contrastClipLowPart,
+                    contrastClipHigh = contrastClipHighPart,
+                    contrastInvert = contrastInvertPart,
+                    gammaGain = gammaGainPart,
+                    gammaOffset = gammaOffsetPart,
+                    gammaChannel = gammaChannelPart,
+                    gammaInvert = gammaInvertPart,
+                    grayWorldStrength = grayWorldStrengthPart,
+                    grayWorldMaxGain = grayWorldMaxGainPart,
+                    grayWorldStatistic = grayWorldStatisticPart,
+                    grayWorldPreserveLuminance = grayWorldPreserveLuminancePart
+                )
+
+                _processedBitmap.value = withContext(Dispatchers.Default) { decodeBase64ToBitmap(response.processed) }
+                    ?: throw IOException("Сервер вернул некорректное изображение")
+                _processedBase64.value = response.processed
+                _isBackendOnline.value = true
+                _backendStatusMessage.value = "Backend подключен"
+                _message.value = "Готово: ${response.method}"
+
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _processedBase64.value = null
+                _processedBitmap.value = null
+                if (e is IOException) _isBackendOnline.value = false
+
+                val rawMessage = if (e is HttpException) {
+                    "HTTP ${e.code()}: " + (e.response()?.errorBody()?.string()?.take(250) ?: "ошибка")
+                } else e.message ?: "неизвестно"
+
+                _message.value = if (
+                    rawMessage.contains("failed to connect", ignoreCase = true) ||
+                    rawMessage.contains("10.0.2.2", ignoreCase = true) ||
+                    rawMessage.contains("timeout", ignoreCase = true)
+                ) {
+                    "Ошибка подключения к Django. Проверьте 02_START_DJANGO.cmd"
+                } else {
+                    "Ошибка: $rawMessage"
+                }
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun notifySavePermissionDenied() {
+        _saveResultMessage.value = "Для сохранения на Android 7–9 нужен доступ к памяти"
+    }
+
+    fun saveProcessedImageToGallery(context: Context) {
+        val bitmapToSave = _processedBitmap.value
+
+        if (bitmapToSave == null) {
+            _saveResultMessage.value = "Нет результата для сохранения"
+            return
+        }
+
+        viewModelScope.launch {
+            _isSavingResult.value = true
+            _saveResultMessage.value = null
+
+            val success = withContext(Dispatchers.IO) {
+                try {
+                    ImageSaver.saveBitmapToGallery(
+                        context = context,
+                        bitmap = bitmapToSave,
+                        displayName = "pc_vision_${System.currentTimeMillis()}.jpg"
+                    )
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    false
+                }
+            }
+
+            _isSavingResult.value = false
+
+            _saveResultMessage.value = if (success) {
+                "Результат сохранён в галерею"
+            } else {
+                "Не удалось сохранить результат"
+            }
+        }
+    }
+
+    private fun decodeBase64ToBitmap(base64Image: String): Bitmap? {
+        return try {
+            val pureBase64 = if (base64Image.contains(",")) {
+                base64Image.substringAfter(",")
+            } else {
+                base64Image
+            }
+
+            val bytes = Base64.decode(pureBase64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    private fun textPart(value: String): RequestBody {
+        return value.toRequestBody("text/plain".toMediaTypeOrNull())
+    }
+
+    private fun hexToRgbCsv(hex: String): String {
+        return try {
+            val normalized = hex.removePrefix("#")
+            val rgb = if (normalized.length == 8) {
+                normalized.substring(2)
+            } else {
+                normalized
+            }
+
+            val r = rgb.substring(0, 2).toInt(16)
+            val g = rgb.substring(2, 4).toInt(16)
+            val b = rgb.substring(4, 6).toInt(16)
+
+            "$r,$g,$b"
+        } catch (_: Exception) {
+            "128,128,128"
+        }
+    }
+
+    private fun uriToFile(contentResolver: ContentResolver, uri: Uri): File {
+        if (uri.scheme == "file") {
+            val file = File(uri.path ?: throw IllegalStateException("Некорректный путь файла"))
+            if (file.exists()) return file
+        }
+
+        val inputStream = contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("Не удалось открыть файл")
+
+        val tempFile = File.createTempFile(
+            "upload_",
+            ".jpg",
+            getApplication<Application>().cacheDir
+        )
+
+        FileOutputStream(tempFile).use { output ->
+            inputStream.use { input ->
+                input.copyTo(output)
+            }
+        }
+
+        return tempFile
+    }
+
+    /** Новый путь S01: параметры из каталога без новых Retrofit-аргументов. */
+    fun processDynamicMethod(methodId: String, parameters: Map<String, String>) {
+        val uri = _selectedImageUri.value ?: run {
+            _message.value = "Сначала выберите изображение"
+            return
+        }
+        processingJob?.cancel()
+        processingJob = viewModelScope.launch {
+            _isLoading.value = true
+            _message.value = "Обработка..."
+            _saveResultMessage.value = null
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    uriToFile(getApplication<Application>().contentResolver, uri)
+                }
+                val imagePart = MultipartBody.Part.createFormData(
+                    "image", file.name, file.asRequestBody("image/*".toMediaTypeOrNull())
+                )
+                // Пользователь может ввести 0,75, а серверный float ожидает 0.75.
+                val numericKeys = _catalogMethods.value.firstOrNull { it.methodId == methodId }
+                    ?.parameters?.filter { it.type == "float" || it.type == "integer" }
+                    ?.map { it.key }?.toSet() ?: emptySet()
+                val normalized = parameters.mapValues { (key, value) ->
+                    if (key in numericKeys) value.replace(',', '.') else value
+                }
+                val fields = (normalized + ("method" to methodId)).mapValues { textPart(it.value) }
+                val response = RetrofitInstance.api.processImageDynamic(imagePart, fields)
+                val bitmap = withContext(Dispatchers.Default) { decodeBase64ToBitmap(response.processed) }
+                    ?: throw IOException("Сервер вернул некорректное изображение")
+                _processedBase64.value = response.processed
+                _processedBitmap.value = bitmap
+                _isBackendOnline.value = true
+                _message.value = "Готово: ${response.method}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _processedBase64.value = null
+                _processedBitmap.value = null
+                if (e is IOException) _isBackendOnline.value = false
+                val details = if (e is HttpException) "HTTP ${e.code()}" else e.message.orEmpty()
+                _message.value = "Ошибка обработки: $details"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+}

@@ -1,0 +1,51 @@
+"""Безопасное чтение изображений и ограничение ресурсов сервера."""
+import io
+import warnings
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+MAX_PIXELS = 12_000_000
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+
+
+class InvalidImage(ValueError):
+    pass
+
+
+def read_image(uploaded):
+    if uploaded.size > MAX_UPLOAD_BYTES:
+        raise InvalidImage("Файл превышает 12 МиБ")
+    raw = uploaded.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise InvalidImage("Файл превышает 12 МиБ")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(raw)) as source:
+                actual_format = source.format
+                if actual_format not in ALLOWED_FORMATS:
+                    raise InvalidImage("Поддерживаются JPEG, PNG и WebP")
+                if source.width * source.height > MAX_PIXELS:
+                    raise InvalidImage("Изображение превышает 12 млн пикселей")
+                allowed_mimes = {
+                    "JPEG": {"image/jpeg", "image/jpg"},
+                    "PNG": {"image/png"},
+                    "WEBP": {"image/webp"},
+                }
+                declared = getattr(uploaded, "content_type", "") or ""
+                if declared not in ("", "application/octet-stream", "image/*") and declared not in allowed_mimes[actual_format]:
+                    raise InvalidImage("MIME файла не соответствует его формату")
+                source.load()
+                # EXIF ориентация применяется перед всеми методами.
+                image = ImageOps.exif_transpose(source)
+                return image.convert("RGB")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise InvalidImage("Файл повреждён или не является допустимым изображением") from exc
+
+
+def as_data_uri(image: Image.Image) -> str:
+    import base64
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, format="JPEG", quality=95)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")

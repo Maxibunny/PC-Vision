@@ -1,37 +1,104 @@
-# vision/methods/gray_world.py
-"""
-gray_world.apply(pil_image: PIL.Image.Image) -> PIL.Image.Image
-
-Метод "Серый мир" (Gray World).
-Идея: усреднить яркость R/G/B каналов и привести их к одному среднему (AVG).
-Используется простая коррекция масштабирующими коэффициентами:
-    channel *= AVG / mean_channel
-
-Возвращает PIL.Image в режиме 'RGB'.
-"""
-
 from PIL import Image
 import numpy as np
 
 
-def apply(pil_image: Image.Image) -> Image.Image:
-    # Конвертируем PIL -> numpy (RGB, float32)
-    rgb = pil_image.convert("RGB")
-    arr = np.array(rgb, dtype=np.float32)  # H x W x 3
+def apply(
+    pil_image: Image.Image,
+    strength: float = 1.0,
+    max_gain: float = 3.0,
+    statistic: str = "mean",
+    preserve_luminance: bool = True
+) -> Image.Image:
+    """
+    Gray World color correction.
 
-    # Средние по каналам (R, G, B в порядке последнего измерения)
-    # NOTE: arr[..., 0] = R, arr[..., 1] = G, arr[..., 2] = B  (PIL gives RGB)
-    mean_vals = arr.mean(axis=(0, 1))  # shape (3,)
-    # Общий средний
-    AVG = mean_vals.mean()
+    Идея метода:
+    если изображение имеет правильный баланс белого, средние значения
+    R, G и B каналов должны быть близки друг к другу.
 
-    # Если какая-то компонента нулевая — защитимся от деления на 0
+    Параметры:
+    - strength:
+        сила коррекции от 0 до 1.
+        0.0 — без изменений.
+        1.0 — полная коррекция.
+
+    - max_gain:
+        ограничение усиления канала.
+        Нужно, чтобы один канал не усилился слишком резко.
+
+    - statistic:
+        mean   — использовать среднее значение канала.
+        median — использовать медиану канала, устойчивее к выбросам.
+
+    - preserve_luminance:
+        сохранить общую яркость изображения после коррекции.
+    """
+
+    image = pil_image.convert("RGB")
+    arr = np.array(image).astype(np.float32)
+
+    strength = clamp_float(strength, 0.0, 1.0)
+    max_gain = clamp_float(max_gain, 1.0, 10.0)
+
+    statistic = (statistic or "mean").strip().lower()
+
+    if statistic == "median":
+        r_stat = np.median(arr[:, :, 0])
+        g_stat = np.median(arr[:, :, 1])
+        b_stat = np.median(arr[:, :, 2])
+    else:
+        r_stat = np.mean(arr[:, :, 0])
+        g_stat = np.mean(arr[:, :, 1])
+        b_stat = np.mean(arr[:, :, 2])
+
     eps = 1e-6
-    scale = AVG / (mean_vals + eps)
 
-    # Применяем масштабирование по каналу
-    arr_corrected = arr * scale.reshape((1, 1, 3))
+    gray_target = (r_stat + g_stat + b_stat) / 3.0
 
-    # Обрезаем и возвращаем PIL
-    arr_corrected = np.clip(arr_corrected, 0, 255).astype(np.uint8)
-    return Image.fromarray(arr_corrected)
+    r_gain = gray_target / max(r_stat, eps)
+    g_gain = gray_target / max(g_stat, eps)
+    b_gain = gray_target / max(b_stat, eps)
+
+    r_gain = clamp_float(r_gain, 1.0 / max_gain, max_gain)
+    g_gain = clamp_float(g_gain, 1.0 / max_gain, max_gain)
+    b_gain = clamp_float(b_gain, 1.0 / max_gain, max_gain)
+
+    corrected = arr.copy()
+    corrected[:, :, 0] *= r_gain
+    corrected[:, :, 1] *= g_gain
+    corrected[:, :, 2] *= b_gain
+
+    corrected = np.clip(corrected, 0, 255)
+
+    if preserve_luminance:
+        original_luma = get_luminance_mean(arr)
+        corrected_luma = get_luminance_mean(corrected)
+
+        if corrected_luma > eps:
+            luminance_gain = original_luma / corrected_luma
+            corrected *= luminance_gain
+            corrected = np.clip(corrected, 0, 255)
+
+    result = arr * (1.0 - strength) + corrected * strength
+    result = np.clip(result, 0, 255).astype(np.uint8)
+
+    return Image.fromarray(result, mode="RGB")
+
+
+def get_luminance_mean(arr: np.ndarray) -> float:
+    r = arr[:, :, 0]
+    g = arr[:, :, 1]
+    b = arr[:, :, 2]
+
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+
+    return float(np.mean(luma))
+
+
+def clamp_float(value, min_value: float, max_value: float) -> float:
+    try:
+        value = float(value)
+    except Exception:
+        value = min_value
+
+    return max(min_value, min(max_value, value))
