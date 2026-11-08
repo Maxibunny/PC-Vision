@@ -10,15 +10,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 /** Просмотр оригинала/результата, жесты и экспорт. */
 @Composable
@@ -42,6 +48,17 @@ internal fun ResultDesignScreen(
     onSave: () -> Unit
 ) {
     var viewMode by remember { mutableStateOf(ResultViewMode.Processed) }
+    var compareFraction by remember { mutableFloatStateOf(0.5f) }
+    // Previews may be downsampled. Compare by aspect ratio, not pixel count.
+    // Different crops/geometries must not be visually misregistered.
+    val canCompare = originalBitmap != null && processedBitmap != null &&
+        abs(originalBitmap.width.toDouble() / originalBitmap.height -
+            processedBitmap.width.toDouble() / processedBitmap.height) < 0.005
+    LaunchedEffect(canCompare) {
+        if (!canCompare && viewMode == ResultViewMode.Compare) {
+            viewMode = ResultViewMode.Processed
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -57,6 +74,10 @@ internal fun ResultDesignScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ToggleButton("Результат", viewMode == ResultViewMode.Processed, { viewMode = ResultViewMode.Processed }, Modifier.weight(1f))
             ToggleButton("Оригинал", viewMode == ResultViewMode.Original, { viewMode = ResultViewMode.Original }, Modifier.weight(1f))
+            if (canCompare) {
+                ToggleButton("Сравнить", viewMode == ResultViewMode.Compare,
+                    { viewMode = ResultViewMode.Compare }, Modifier.weight(1f))
+            }
         }
 
         Box(
@@ -88,6 +109,30 @@ internal fun ResultDesignScreen(
         ) {
             when {
                 isLoading -> ResultPlaceholder(text = "Обработка изображения...", isLoading = true)
+                viewMode == ResultViewMode.Compare && canCompare -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Image(
+                            bitmap = originalBitmap!!.asImageBitmap(),
+                            contentDescription = "Оригинал для сравнения",
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)),
+                            contentScale = ContentScale.Fit
+                        )
+                        Image(
+                            bitmap = processedBitmap!!.asImageBitmap(),
+                            contentDescription = "Обработанная часть сравнения",
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))
+                                .drawWithContent {
+                                    // clipRect uses a nested DrawScope. Preserve the
+                                    // ContentDrawScope receiver for its drawContent().
+                                    val contentScope = this
+                                    clipRect(right = size.width * compareFraction) {
+                                        contentScope.drawContent()
+                                    }
+                                },
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                }
                 viewMode == ResultViewMode.Processed && processedBitmap != null -> {
                     Image(
                         bitmap = processedBitmap.asImageBitmap(),
@@ -112,8 +157,22 @@ internal fun ResultDesignScreen(
             }
         }
 
+        if (viewMode == ResultViewMode.Compare && canCompare) {
+            Text("Слева — результат, справа — оригинал",
+                style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Slider(
+                value = compareFraction,
+                onValueChange = { compareFraction = it },
+                valueRange = 0f..1f,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         Text(
-            text = if (viewMode == ResultViewMode.Processed) "Смахните вправо, чтобы увидеть оригинал" else "Смахните влево, чтобы вернуться к результату",
+            text = when (viewMode) {
+                ResultViewMode.Processed -> "Смахните вправо, чтобы увидеть оригинал"
+                ResultViewMode.Original -> "Смахните влево, чтобы вернуться к результату"
+                ResultViewMode.Compare -> "Перемещайте ползунок для сравнения до/после"
+            },
             color = TextSecondary,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.fillMaxWidth(),

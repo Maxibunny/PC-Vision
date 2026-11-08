@@ -1,5 +1,7 @@
 package com.example.pc_vision.ui.screens
 
+import android.graphics.Bitmap
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,9 +42,22 @@ fun DynamicMethodSettingsScreen(
     message: String,
     onChange: (String, String) -> Unit,
     onBack: () -> Unit,
-    onApply: () -> Unit
+    onApply: () -> Unit,
+    originalBitmap: Bitmap? = null
 ) {
     val errors = formErrors(method, values)
+    var pickingNeutral by remember(method.methodId) { mutableStateOf(false) }
+    if (pickingNeutral && originalBitmap != null) {
+        PixelPickerDialog(
+            bitmap = originalBitmap,
+            sampleRadius = 2,
+            onDismiss = { pickingNeutral = false },
+            onPickColor = { color ->
+                onChange("neutral_hex", color)
+                pickingNeutral = false
+            }
+        )
+    }
     val grouped = method.parameters.groupBy { it.group.ifBlank { "Основные параметры" } }
 
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -95,7 +114,10 @@ fun DynamicMethodSettingsScreen(
                     DynamicParameterControl(
                         parameter = param,
                         value = values[param.key] ?: param.defaultText,
-                        onChange = { onChange(param.key, it) }
+                        onChange = { onChange(param.key, it) },
+                        onPickColor = if (param.key == "neutral_hex" && originalBitmap != null) {
+                            { pickingNeutral = true }
+                        } else null
                     )
                 }
             }

@@ -149,7 +149,8 @@ internal fun createHueSliderBitmap(width: Int, height: Int): Bitmap {
     return bitmap
 }
 
-internal fun pickHexFromBitmap(bitmap: Bitmap, offset: Offset, containerSize: IntSize): String? {
+internal fun pickHexFromBitmap(bitmap: Bitmap, offset: Offset, containerSize: IntSize,
+                              sampleRadius: Int = 0): String? {
     if (containerSize.width <= 0 || containerSize.height <= 0) return null
     if (bitmap.width <= 0 || bitmap.height <= 0) return null
 
@@ -171,11 +172,27 @@ internal fun pickHexFromBitmap(bitmap: Bitmap, offset: Offset, containerSize: In
 
     val pixelX = (imageX / scale).roundToInt().coerceIn(0, bitmap.width - 1)
     val pixelY = (imageY / scale).roundToInt().coerceIn(0, bitmap.height - 1)
-    val pixel = bitmap.getPixel(pixelX, pixelY)
-
-    val r = android.graphics.Color.red(pixel)
-    val g = android.graphics.Color.green(pixel)
-    val b = android.graphics.Color.blue(pixel)
-
-    return rgbToHex(r, g, b)
+    if (sampleRadius <= 0) {
+        val pixel = bitmap.getPixel(pixelX, pixelY)
+        return rgbToHex(android.graphics.Color.red(pixel),
+            android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel))
+    }
+    // The WB eyedropper samples a 5×5 region, rejecting transparent pixels
+    // and using per-channel medians for better tolerance to sensor noise.
+    val reds = mutableListOf<Int>()
+    val greens = mutableListOf<Int>()
+    val blues = mutableListOf<Int>()
+    val radius = sampleRadius.coerceIn(0, 5)
+    for (y in (pixelY - radius).coerceAtLeast(0)..(pixelY + radius).coerceAtMost(bitmap.height - 1)) {
+        for (x in (pixelX - radius).coerceAtLeast(0)..(pixelX + radius).coerceAtMost(bitmap.width - 1)) {
+            val px = bitmap.getPixel(x, y)
+            if (android.graphics.Color.alpha(px) < 128) continue
+            reds.add(android.graphics.Color.red(px))
+            greens.add(android.graphics.Color.green(px))
+            blues.add(android.graphics.Color.blue(px))
+        }
+    }
+    if (reds.isEmpty()) return null
+    reds.sort(); greens.sort(); blues.sort()
+    return rgbToHex(reds[reds.size / 2], greens[greens.size / 2], blues[blues.size / 2])
 }

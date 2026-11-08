@@ -36,7 +36,8 @@ import androidx.compose.ui.window.Dialog
 internal fun PixelPickerDialog(
     bitmap: Bitmap,
     onDismiss: () -> Unit,
-    onPickColor: (String) -> Unit
+    onPickColor: (String) -> Unit,
+    sampleRadius: Int = 0
 ) {
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var selectedHex by remember { mutableStateOf<String?>(null) }
@@ -58,7 +59,9 @@ internal fun PixelPickerDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Нажмите на пиксель оригинального изображения",
+                            text = if (sampleRadius > 0)
+                                "Нажмите на серый или белый участок: берётся медиана области 5×5 пикселей"
+                                else "Нажмите на пиксель оригинального изображения",
                             color = TextSecondary,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -75,7 +78,7 @@ internal fun PixelPickerDialog(
                         .onSizeChanged { containerSize = it }
                         .pointerInput(bitmap, containerSize) {
                             detectTapGestures { offset ->
-                                val hex = pickHexFromBitmap(bitmap, offset, containerSize)
+                                val hex = pickHexFromBitmap(bitmap, offset, containerSize, sampleRadius)
                                 if (hex != null) selectedHex = hex
                             }
                         },

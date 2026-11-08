@@ -26,6 +26,23 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
         }
     }
 
+    // Keep the UI consistent with the server's odd-kernel validation.
+    if (method.methodId in setOf("gaussian_filter", "median_filter", "bilateral_filter")) {
+        val kernelKey = if (method.methodId == "bilateral_filter") "diameter" else "kernel_size"
+        val kernel = value(kernelKey)
+        if (kernel != null && kernel.isFinite() && kernel % 2.0 != 1.0) {
+            errors.add("Размер ядра должен быть нечётным: 3, 5, 7 и т.д.")
+        }
+    }
+
+    if (method.methodId == "white_balance" &&
+        !Regex("^#[0-9a-fA-F]{6}$").matches(raw("neutral_hex"))) {
+        errors.add("Цвет нейтральной области: используйте HEX #RRGGBB")
+    }
+    if (method.methodId == "auto_white_balance" &&
+        (value("min_luma") ?: 0.0) >= (value("max_luma") ?: 255.0)) {
+        errors.add("Автобаланс: минимальная яркость должна быть меньше максимальной")
+    }
     if (method.methodId == "crop" &&
         ((value("left") ?: 0.0) >= (value("right") ?: 100.0) ||
          (value("top") ?: 0.0) >= (value("bottom") ?: 100.0))) {

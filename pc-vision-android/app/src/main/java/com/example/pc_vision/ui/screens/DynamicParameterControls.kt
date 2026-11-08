@@ -2,22 +2,29 @@ package com.example.pc_vision.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -30,7 +37,8 @@ import kotlin.math.roundToInt
 internal fun DynamicParameterControl(
     parameter: ParameterDto,
     value: String,
-    onChange: (String) -> Unit
+    onChange: (String) -> Unit,
+    onPickColor: (() -> Unit)? = null
 ) {
     val number = value.replace(',', '.').toDoubleOrNull()
     val valid = if (parameter.type == "float" || parameter.type == "integer") {
@@ -48,9 +56,13 @@ internal fun DynamicParameterControl(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(parameter.nameRu, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 if (parameter.unit.isNotBlank()) {
-                    Text(parameter.unit, style = MaterialTheme.typography.labelMedium,
+                    Text(parameter.unit, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                TextButton(
+                    onClick = { onChange(parameter.defaultText) },
+                    enabled = value != parameter.defaultText
+                ) { Text("Сброс") }
             }
             if (parameter.descriptionRu.isNotBlank()) {
                 Text(parameter.descriptionRu, style = MaterialTheme.typography.bodySmall,
@@ -97,6 +109,37 @@ internal fun DynamicParameterControl(
                             steps = if (possibleSteps in 1..100) possibleSteps else 0
                         )
                     }
+                    // Шаговые кнопки позволяют менять сотые доли на маленьких экранах.
+                    val increment = (parameter.step ?: if (parameter.type == "integer") 1f else 0.1f)
+                        .takeIf { it > 0f } ?: 0.1f
+                    val current = number?.takeIf { it.isFinite() }
+                        ?: parameter.defaultText.replace(',', '.').toDoubleOrNull()
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                val base = current ?: min?.toDouble() ?: 0.0
+                                val next = (base - increment.toDouble())
+                                    .coerceAtLeast(min?.toDouble() ?: -Double.MAX_VALUE)
+                                onChange(if (parameter.type == "integer") next.roundToInt().toString()
+                                         else formatNumeric(next.toFloat()))
+                            },
+                            enabled = current != null && (min == null || current > min.toDouble())
+                        ) { Text("− Шаг") }
+                        Text("${formatNumeric(increment)} ${parameter.unit}",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                val base = current ?: min?.toDouble() ?: 0.0
+                                val next = (base + increment.toDouble())
+                                    .coerceAtMost(max?.toDouble() ?: Double.MAX_VALUE)
+                                onChange(if (parameter.type == "integer") next.roundToInt().toString()
+                                         else formatNumeric(next.toFloat()))
+                            },
+                            enabled = current != null && (max == null || current < max.toDouble())
+                        ) { Text("+ Шаг") }
+                    }
                     OutlinedTextField(
                         value = value,
                         onValueChange = onChange,
@@ -116,8 +159,27 @@ internal fun DynamicParameterControl(
                     )
                 }
                 else -> {
+                    val isHex = parameter.key == "neutral_hex"
+                    val validHex = Regex("^#[0-9a-fA-F]{6}$").matches(value)
+                    if (isHex) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(
+                                if (validHex) Color(android.graphics.Color.parseColor(value)) else Color.Transparent
+                            ))
+                            Text(if (validHex) "Образец $value" else "Нужен HEX вида #808080",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (validHex) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.error)
+                        }
+                    }
                     OutlinedTextField(value = value, onValueChange = onChange,
-                        label = { Text("Значение") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (isHex) "HEX #RRGGBB" else "Значение") },
+                        isError = isHex && !validHex,
+                        modifier = Modifier.fillMaxWidth(), singleLine = isHex)
+                    if (isHex && onPickColor != null) {
+                        TextButton(onClick = onPickColor) { Text("Выбрать нейтральный участок пипеткой") }
+                    }
                 }
             }
         }

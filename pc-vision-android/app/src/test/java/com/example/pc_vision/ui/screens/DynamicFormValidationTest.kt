@@ -40,4 +40,23 @@ class DynamicFormValidationTest {
         assertTrue(formErrors(method, mapOf("mode" to "channels")).isEmpty())
         assertFalse(formErrors(method, mapOf("mode" to "script")).isEmpty())
     }
+
+    @Test fun neutralWhiteBalanceRequiresStrictHex() {
+        val method = MethodDto(methodId = "white_balance", parameters = listOf(
+            ParameterDto(key = "neutral_hex", nameRu = "Опорный цвет", type = "string",
+                default = JsonPrimitive("#808080"))
+        ))
+        assertTrue(formErrors(method, mapOf("neutral_hex" to "#AABBCC")).isEmpty())
+        assertFalse(formErrors(method, mapOf("neutral_hex" to "AABBCC")).isEmpty())
+        assertFalse(formErrors(method, mapOf("neutral_hex" to "#HHHHHH")).isEmpty())
+    }
+
+    @Test fun autoWhiteBalanceRequiresOrderedLumaThresholds() {
+        val method = MethodDto(methodId = "auto_white_balance", parameters = listOf(
+            number("min_luma", 0f, 254f), number("max_luma", 1f, 255f)
+        ))
+        assertTrue(formErrors(method, mapOf("min_luma" to "10", "max_luma" to "220")).isEmpty())
+        assertFalse(formErrors(method, mapOf("min_luma" to "220", "max_luma" to "100")).isEmpty())
+    }
+
 }

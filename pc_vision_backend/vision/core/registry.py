@@ -13,7 +13,7 @@ from vision.methods import (
     blur, color_correction, flip_horizontal, gamma_correction, gray_world,
     grayscale_average, grayscale_weighted, linear_contrast,
 )
-from vision.methods import geometry, tone_color
+from vision.methods import geometry, tone_color, color_balance, detail_filters
 
 
 @dataclass(frozen=True)
@@ -177,9 +177,82 @@ METHODS = (
         select("gamma_channel", "Канал", "all", ("all", "red", "green", "blue")),
         boolean("gamma_invert", "Инвертировать"),
     )),
-    Method("blur", "Размытие Gaussian", "Гауссово размытие", "Фильтры", blur.apply, (
+    Method("blur", "Размытие Gaussian (совместимость)", "Гауссово размытие из прежней версии проекта.", "Фильтры", blur.apply, (
         f("radius", "Радиус", 2, 0, 25, 0.25),
-    )),
+    ), version="1.1", use_cases=("Сглаживание мелких деталей и шума без управления ядром",),
+        limitations=("Гауссово размытие ослабляет границы объектов, а не восстанавливает детали.",)),
+    # S04: task-specific detail filters. Parameter ranges are enforced server-side.
+    Method("gaussian_filter", "Gaussian: контролируемое размытие",
+        "Свёртка по гауссову ядру с явным размером и σ; смешивание с оригиналом.",
+        "Размытие и шум", detail_filters.gaussian_filter, (
+            integer("kernel_size", "Размер ядра (нечётный)", 7, 3, 31, 2,
+                    "Размер окна свёртки: 3, 5, 7, ... 31. Должен быть нечётным.", group="Пространственный фильтр", unit="px"),
+            f("sigma", "Стандартное отклонение σ", 1.5, 0.1, 10, 0.1,
+              "Ширина гауссова распределения в пикселях; большая σ сильнее размывает.", group="Пространственный фильтр", unit="px"),
+            f("strength", "Смешивание", 1.0, 0, 1, 0.05,
+              "0 — исходник, 1 — результат фильтра.", group="Результат", unit="×"),
+        ), version="1.0", use_cases=("Сглаживание Gaussian-шума, предварительная обработка перед выделением границ",),
+        limitations=("Не сохраняет резкие края и тонкие детали. Обработка выполняется по 8-битному RGB, не RAW.",),
+        presets=(dict(name_ru="Деликатно", parameters=dict(kernel_size=5, sigma=0.9, strength=0.65)),
+                 dict(name_ru="Сильное", parameters=dict(kernel_size=11, sigma=2.3, strength=1.0))),
+    ),
+    Method("median_filter", "Медианный фильтр",
+        "Заменяет пиксель медианой в окне; подавляет импульсные выбросы.",
+        "Размытие и шум", detail_filters.median_filter, (
+            integer("kernel_size", "Размер ядра (нечётный)", 3, 3, 9, 2,
+                    "3 — бережно, 5–9 — более сильная обработка с потерей тонких деталей.", group="Фильтр", unit="px"),
+            f("strength", "Смешивание", 1.0, 0, 1, 0.05,
+              "0 — оригинал, 1 — полный результат медианы.", group="Результат", unit="×"),
+        ), version="1.0", use_cases=("Импульсный шум «соль и перец», отдельные дефектные пиксели",),
+        limitations=("Разрушает тонкие линии и детали при больших ядрах. Не оптимален для Gaussian-шума.",),
+        presets=(dict(name_ru="Точечный шум", parameters=dict(kernel_size=3)),
+                 dict(name_ru="Сильные выбросы", parameters=dict(kernel_size=5, strength=1.0))),
+    ),
+    Method("bilateral_filter", "Билатеральный фильтр",
+        "Взвешивание соседей по пространственному и цветовому расстоянию.",
+        "Размытие и шум", detail_filters.bilateral_filter, (
+            integer("diameter", "Диаметр окна (нечётный)", 7, 3, 15, 2,
+                    "3–15 пикселей; большие окна значительно замедляют обработку.", group="Окно", unit="px"),
+            f("sigma_color", "Допуск по цвету σ", 45, 1, 150, 1,
+              "Разница интенсивности 0–255. Малая σ сохраняет контрастные края.", group="Весовые функции", unit="ур."),
+            f("sigma_space", "Дистанция σ", 4.0, 0.5, 12, 0.5,
+              "Пространственное затухание влияния соседних пикселей.", group="Весовые функции", unit="px"),
+            f("strength", "Смешивание", 1.0, 0, 1, 0.05,
+              "0 — оригинал, 1 — результат фильтра.", group="Результат", unit="×"),
+        ), version="1.0", use_cases=("Сглаживание шума на однородных участках с сохранением контрастных границ",),
+        limitations=("Медленнее Gaussian; при большой σ по цвету сглаживает и границы. Не является удалением JPEG-блоков.",),
+        presets=(dict(name_ru="Бережно к краям", parameters=dict(diameter=5, sigma_color=25, sigma_space=3)),
+                 dict(name_ru="Сильнее", parameters=dict(diameter=9, sigma_color=75, sigma_space=5))),
+    ),
+    Method("unsharp_mask", "Unsharp Mask: резкость",
+        "Повышает локальный контраст относительно размытой копии изображения.",
+        "Размытие и шум", detail_filters.unsharp_mask, (
+            f("radius", "Радиус", 1.5, 0.1, 5, 0.1,
+              "Масштаб усиливаемых деталей: больший радиус создаёт более широкие ореолы.", group="Резкость", unit="px"),
+            integer("amount_percent", "Усиление", 125, 0, 300, 5,
+                    "100% означает добавление одной величины разницы с размытой копией.", group="Резкость", unit="%"),
+            integer("threshold", "Порог изменений", 3, 0, 30, 1,
+                    "Разность ниже порога не усиливается; полезно против усиления шума.", group="Защита", unit="ур."),
+        ), version="1.0", use_cases=("Усиление видимой резкости достаточно качественного исходного изображения",),
+        limitations=("Не восстанавливает реально потерянные детали. Возможны светлые/тёмные ореолы и усиление шума.",),
+        presets=(dict(name_ru="Портрет", parameters=dict(radius=1.0, amount_percent=65, threshold=5)),
+                 dict(name_ru="Предметы", parameters=dict(radius=1.8, amount_percent=150, threshold=3))),
+    ),
+    Method("nlm_denoise", "NLM: подавление мелкого шума",
+        "Non-local Means сопоставляет похожие фрагменты вместо простого размытия соседей.",
+        "Размытие и шум", detail_filters.nlm_denoise, (
+            f("h_luma", "Подавление яркостного шума", 7.0, 1, 20, 0.5,
+              "Больше — чище ровные участки, но повышается риск потери фактуры.", group="Шум", unit="ур."),
+            f("h_color", "Подавление цветного шума", 7.0, 1, 20, 0.5,
+              "Отдельная сила для цветных пятен на RGB-изображениях.", group="Шум", unit="ур."),
+            f("strength", "Смешивание", 1.0, 0, 1, 0.05,
+              "0 — оригинал, 1 — NLM. При запуске отключает обработку, если 0.", group="Результат", unit="×"),
+        ), version="1.0", use_cases=("Уменьшение мелкого сенсорного шума на умеренно шумных фото",),
+        limitations=("Требует сравнительно много CPU; ограничение 2 млн пикселей. Может сгладить текстуры.",
+                     "Не удаляет автоматически блочные JPEG-артефакты."),
+        presets=(dict(name_ru="Мягко", parameters=dict(h_luma=4, h_color=4)),
+                 dict(name_ru="Больше подавления", parameters=dict(h_luma=11, h_color=10))),
+    ),
     # S03. These are task-oriented transforms, not generic "AI enhancement".
     Method("brightness_adjustment", "Коррекция яркости", "Сдвиг кодированной яркости (Rec.709) на заданное число уровней.", "Свет и контраст",
         tone_color.brightness_adjustment, (
@@ -289,6 +362,78 @@ METHODS = (
         presets=(dict(name_ru="Холоднее", parameters=dict(hue_shift=10)),
                  dict(name_ru="Обесцветить", parameters=dict(saturation_factor=0))),
     ),
+    # S03: reproducible, task-specific linear-light white balance / colour controls.
+    Method("white_balance", "Баланс белого по нейтральному цвету",
+        "Убирает цветовой оттенок с выбранного серого/белого участка с помощью линейных RGB-усилений.",
+        "Цветокоррекция", color_balance.white_balance, (
+            string("neutral_hex", "Цвет нейтрального участка", "#808080",
+                   "Выберите пипеткой участок, который должен быть серым или белым. Формат #RRGGBB."),
+            f("strength", "Сила коррекции", 1.0, 0.0, 1.0, 0.05,
+              "0 — оригинал; 1 — вычисленная нейтрализация.", group="Коррекция", unit="×"),
+            f("max_gain", "Предельное усиление", 3.0, 1.0, 5.0, 0.1,
+              "Предотвращает чрезмерное усиление шумного канала.", group="Защита", unit="×"),
+        ), version="1.1", use_cases=("Есть известный нейтральный объект: серая карта, белая бумага без бликов.",),
+        limitations=("Пипетка должна указывать на действительно нейтральный материал, не на яркую окрашенную область.",
+                     "Свет с несколькими источниками не исправить одной глобальной коррекцией; излишнее усиление добавляет шум."),
+        presets=(dict(name_ru="Бережно", parameters=dict(strength=0.6, max_gain=2.0)),
+                 dict(name_ru="Полная нейтрализация", parameters=dict(strength=1.0, max_gain=3.0))),
+    ),
+    Method("auto_white_balance", "Автобаланс по нейтральным областям",
+        "Ищет светлые/средние малоцветные пиксели, оценивает медианный цвет и корректирует каналы.",
+        "Цветокоррекция", color_balance.auto_white_balance, (
+            f("strength", "Сила коррекции", 0.8, 0, 1, 0.05,
+              "Уменьшайте, если в кадре нет надёжных серых объектов.", group="Коррекция", unit="×"),
+            f("max_gain", "Лимит усиления", 2.5, 1, 5, 0.1,
+              "Ограничение усиления теневого/шумного канала.", group="Защита", unit="×"),
+            f("neutral_chroma", "Макс. относительная цветность", 0.30, 0.02, 0.5, 0.01,
+              "Меньше — строгое выделение нейтральных областей; больше — больше риск ложных кандидатов.", group="Выделение нейтрального", unit="×"),
+            integer("min_luma", "Мин. яркость", 20, 0, 254, 1,
+                    "Исключает слишком тёмные пиксели.", group="Выделение нейтрального"),
+            integer("max_luma", "Макс. яркость", 235, 1, 255, 1,
+                    "Исключает почти выбитые света.", group="Выделение нейтрального"),
+        ), version="1.1", use_cases=("Сцена содержит нейтральные участки с небольшим цветовым оттенком.",),
+        limitations=("Без достаточного количества нейтральных кандидатов изображение остаётся неизменным.",
+                     "Нейтральный на вид пиксель не всегда принадлежит серому объекту: проверяйте результат."),
+        presets=(dict(name_ru="Осторожно", parameters=dict(strength=0.5, neutral_chroma=0.2)),
+                 dict(name_ru="Найти больше", parameters=dict(neutral_chroma=0.4, max_gain=2.0))),
+    ),
+    Method("rgb_balance", "Баланс RGB по каналам",
+        "Умножает каждый канал в линейном sRGB с регулируемой силой, сохраняя альфа-канал.",
+        "Цветокоррекция", color_balance.rgb_balance, (
+            f("red_gain", "Красный", 1, 0.5, 2, 0.01, "Линейный усилитель красного канала.", group="Усиления RGB", unit="×"),
+            f("green_gain", "Зелёный", 1, 0.5, 2, 0.01, "Линейный усилитель зелёного канала.", group="Усиления RGB", unit="×"),
+            f("blue_gain", "Синий", 1, 0.5, 2, 0.01, "Линейный усилитель синего канала.", group="Усиления RGB", unit="×"),
+            f("strength", "Сила", 1, 0, 1, 0.05, "Смешивание RGB-усилений с оригиналом в линейном свете.", group="Коррекция", unit="×"),
+        ), version="1.1", use_cases=("Ручное исправление цветового оттенка, когда известны нужные усиления каналов.",),
+        limitations=("Может вызвать отсечение ярких значений и изменить цвет неселективно; не имитирует ICC-профиль." ,),
+        presets=(dict(name_ru="Утеплить", parameters=dict(red_gain=1.08, blue_gain=0.92)),
+                 dict(name_ru="Охладить", parameters=dict(red_gain=0.92, blue_gain=1.08))),
+    ),
+    Method("temperature_tint", "Температура и оттенок (CIE D)",
+        "Хроматическая адаптация Bradford между D65 и дневным белым по CIE D. Для цветового грейдинга.",
+        "Цветокоррекция", color_balance.temperature_tint, (
+            integer("temperature_k", "Цветовая температура", 6504, 4000, 10000, 100,
+                    "Относительный сдвиг белого от D65, НЕ измеренная температура освещения снимка.", group="Дневной белый", unit="K"),
+            f("tint", "Сдвиг зелёный / пурпурный", 0, -1, 1, 0.05,
+              "+1 смещает точку белого к зелёному, −1 к пурпурному (в CIE xy).", group="Оттенок"),
+            f("strength", "Сила адаптации", 1, 0, 1, 0.05,
+              "Плавная интерполяция в линейном sRGB.", group="Коррекция", unit="×"),
+        ), version="1.1", use_cases=("Тонкая стилизация света, цветовой грейдинг дневных кадров, настройка белой точки." ,),
+        limitations=("Это художественная адаптация кодированного sRGB, а не измерение освещения или RAW-баланс белого.",
+                     "За пределами цветового охвата возможен клиппинг; для ламп накаливания CIE D не подходит."),
+        presets=(dict(name_ru="Теплее", parameters=dict(temperature_k=5000)),
+                 dict(name_ru="Холоднее", parameters=dict(temperature_k=8500))),
+    ),
+    Method("vibrance", "Умная насыщенность (Vibrance)",
+        "Больше изменяет слабонасыщенные цвета, оставляет нейтральные и сильно насыщенные почти без изменений.",
+        "Цветокоррекция", color_balance.vibrance, (
+            f("amount", "Степень", 0.0, -1, 1, 0.05,
+              "Положительное значение усиливает приглушённые цвета; отрицательное уменьшает.", unit="×"),
+        ), version="1.1", use_cases=("Деликатная коррекция выцветшего кадра без общего сильного увеличения насыщенности.",),
+        limitations=("Используется 8-битный HSV: возможны округления. Это не модель восприятия и не распознавание кожи." ,),
+        presets=(dict(name_ru="Приглушить", parameters=dict(amount=-0.4)),
+                 dict(name_ru="Подчеркнуть", parameters=dict(amount=0.4))),
+    ),
     Method("gray_world", "Серый мир", "Коррекция баланса каналов", "Цветокоррекция", gray_world.apply, (
         f("gray_world_strength", "Сила", 1, 0, 1, 0.05),
         f("gray_world_max_gain", "Макс. усиление", 3, 1, 10, 0.1),
@@ -333,6 +478,10 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
         parameters = parameter_model(method_id).model_validate(supplied).model_dump()
     except (ValidationError, ValueError) as exc:
         raise InvalidParameters(str(exc)) from exc
+    if method_id in ("gaussian_filter", "median_filter", "bilateral_filter"):
+        key = "diameter" if method_id == "bilateral_filter" else "kernel_size"
+        if parameters[key] % 2 != 1:
+            raise InvalidParameters(f"{key}: размер ядра должен быть нечётным")
     if method_id == "linear_contrast":
         if parameters["contrast_out_min"] >= parameters["contrast_out_max"]:
             raise InvalidParameters("Выходной минимум должен быть меньше максимума")
@@ -347,6 +496,12 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
     if method_id == "levels_correction":
         if parameters["black_point"] >= parameters["white_point"] or parameters["output_black"] >= parameters["output_white"]:
             raise InvalidParameters("Чёрная точка должна быть строго ниже белой")
+    if method_id == "white_balance":
+        if not isinstance(parameters["neutral_hex"], str) or not color_balance._HEX.fullmatch(parameters["neutral_hex"]):
+            raise InvalidParameters("Нейтральный цвет должен быть в формате #RRGGBB")
+    if method_id == "auto_white_balance":
+        if parameters["min_luma"] >= parameters["max_luma"]:
+            raise InvalidParameters("Минимальная яркость нейтрального участка должна быть меньше максимальной")
     if method_id == "resize":
         if parameters["width"] * parameters["height"] > 12_000_000:
             raise InvalidParameters("Новый размер превышает 12 млн пикселей")

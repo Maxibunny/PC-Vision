@@ -36,7 +36,8 @@ internal enum class VisionScreenStep {
 
 internal enum class ResultViewMode {
     Processed,
-    Original
+    Original,
+    Compare
 }
 
 internal enum class ColorEditTarget {

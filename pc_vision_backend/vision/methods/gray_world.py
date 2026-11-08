@@ -34,6 +34,11 @@ def apply(
         сохранить общую яркость изображения после коррекции.
     """
 
+    # A grayscale image contains no per-channel cast to balance.
+    if pil_image.mode in ("1", "L", "LA"):
+        return pil_image.copy()
+    has_alpha = "A" in pil_image.getbands() or "transparency" in pil_image.info
+    alpha = pil_image.convert("RGBA").getchannel("A") if has_alpha else None
     image = pil_image.convert("RGB")
     arr = np.array(image).astype(np.float32)
 
@@ -82,7 +87,10 @@ def apply(
     result = arr * (1.0 - strength) + corrected * strength
     result = np.clip(result, 0, 255).astype(np.uint8)
 
-    return Image.fromarray(result, mode="RGB")
+    corrected_image = Image.fromarray(result, mode="RGB")
+    if alpha is not None:
+        corrected_image.putalpha(alpha)
+    return corrected_image
 
 
 def get_luminance_mean(arr: np.ndarray) -> float:

@@ -486,7 +486,8 @@ fun PcVisionScreen(
                                     methodDrafts[spec.methodId] = dynamicValues
                                 },
                                 onBack = { step = VisionScreenStep.Methods },
-                                onApply = { onProcessDynamicMethod(spec.methodId, dynamicValues) }
+                                onApply = { onProcessDynamicMethod(spec.methodId, dynamicValues) },
+                                originalBitmap = originalBitmap
                             )
                         }
                     }

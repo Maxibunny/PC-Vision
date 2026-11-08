@@ -14,6 +14,9 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None):
     if method_id not in REGISTRY:
         raise UnknownMethod(f"Неизвестный метод: {method_id}")
     parameters = validate_parameters(method_id, supplied or {})
+    # NLM's 21x21 search window is expensive on a synchronous endpoint.
+    if method_id == "nlm_denoise" and image.width * image.height > 2_000_000 and parameters["strength"] > 0:
+        raise InvalidParameters("NLM ограничен 2 млн пикселей; уменьшите фотографию или используйте bilateral/Gaussian")
     # Прогнозируем размер ДО затратного ресайза/поворота и выделения памяти.
     width, height = image.size
     if method_id == "scale":

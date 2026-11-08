@@ -3,3 +3,6 @@ django-cors-headers>=4.4,<5.0
 Pillow>=11,<13
 numpy>=2.0,<3
 pydantic>=2.8,<3
+# OpenCV core operations for Gaussian / median / bilateral / NLM S04.
+# Single headless variant: do not install opencv-python alongside it.
+opencv-python-headless>=4.13,<5
