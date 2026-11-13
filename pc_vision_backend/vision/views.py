@@ -56,6 +56,7 @@ def process_image(request):
         feature_metrics = processed.info.pop("pcvision_feature_metrics", None)
         document = processed.info.pop("pcvision_document", None)
         ocr = processed.info.pop("pcvision_ocr", None)
+        pipeline_steps = processed.info.pop("pcvision_pipeline_steps", None)
         metrics = None
         if method_id == "connected_components":
             params = validate_parameters(method_id, supplied)
@@ -73,8 +74,9 @@ def process_image(request):
             "feature_metrics": feature_metrics,
             "document": document,
             "ocr": ocr,
+            "pipeline_steps": pipeline_steps,
             "original": as_data_uri(image),
-            "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY", "ANALYSIS", "SPECTRUM", "DETAIL", "SCAN", "OCR")),
+            "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY", "ANALYSIS", "SPECTRUM", "DETAIL", "SCAN", "OCR", "COLORMAP") or method_id == "posterize_effect"),
             "method": method_id,
             "duration_ms": elapsed,
         })

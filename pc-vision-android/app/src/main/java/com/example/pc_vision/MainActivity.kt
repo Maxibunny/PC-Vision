@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
             val featureMetrics by viewModel.featureMetrics.collectAsState()
             val documentResult by viewModel.documentResult.collectAsState()
             val ocrResult by viewModel.ocrResult.collectAsState()
+            val pipelineSteps by viewModel.pipelineSteps.collectAsState()
             val methods by viewModel.catalogMethods.collectAsState()
             val isLoading by viewModel.isLoading.collectAsState()
             val message by viewModel.message.collectAsState()
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 featureMetrics = featureMetrics,
                 documentResult = documentResult,
                 ocrResult = ocrResult,
+                pipelineSteps = pipelineSteps,
                 methodCatalog = methods,
                 onProcessDynamicMethod = viewModel::processDynamicMethod,
                 isLoading = isLoading,

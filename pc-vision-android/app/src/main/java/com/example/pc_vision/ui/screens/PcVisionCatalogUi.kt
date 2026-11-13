@@ -22,6 +22,10 @@ internal fun createCatalogGroups(catalog: List<MethodDto>): List<DesignMethodGro
             "Ключевые точки" -> Color(0xFF3974B6)
             "Геометрические объекты" -> Color(0xFFAF662C)
             "Сопоставление изображений" -> Color(0xFF197F96)
+            "Фотоулучшение" -> Color(0xFF347A63)
+            "Художественные эффекты" -> Color(0xFF9B4CAC)
+            "Цветовые карты" -> Color(0xFFBE6840)
+            "Научная обработка" -> Color(0xFF3C7D9D)
             else -> Accent
         }
         val bg = when (category) {
@@ -38,6 +42,10 @@ internal fun createCatalogGroups(catalog: List<MethodDto>): List<DesignMethodGro
             "Ключевые точки" -> SoftBlue
             "Геометрические объекты" -> SoftOrange
             "Сопоставление изображений" -> SoftBlue
+            "Фотоулучшение" -> SoftGreen
+            "Художественные эффекты" -> SoftPurple
+            "Цветовые карты" -> SoftOrange
+            "Научная обработка" -> SoftBlue
             else -> SoftPurple
         }
         DesignMethodGroup(

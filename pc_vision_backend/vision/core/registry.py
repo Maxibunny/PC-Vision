@@ -18,6 +18,7 @@ from vision.methods import image_analysis as s07_analysis, frequency as s07_fft,
 from vision.methods import features_s08 as s08
 from vision.methods import image_matching as s08_match
 from vision.methods import documents_s09 as doc09, ocr_s09 as ocr09
+from vision.methods import photo_effects_s10 as s10
 
 
 @dataclass(frozen=True)
@@ -1095,6 +1096,113 @@ METHODS = (
            limitations=("Для Windows отдельно устанавливается Tesseract OCR и языковые traineddata.",
                         "OCR не гарантирует точности на рукописном, мелком или размытом тексте.",)),
 
+    # S10: photographic pipelines record each applied step in image.info / API.
+    Method("auto_photo_fix", "Автоулучшение фото (по шагам)",
+        "Тени → яркие тона → LAB CLAHE → шум → цвет → резкость; журнал этапов на результате.",
+        "Фотоулучшение", s10.auto_photo_fix, (
+            f("strength", "Сила тональной коррекции", .65, 0, 1, .05, group="Тон"),
+            f("noise_suppression", "Подавление шума", .25, 0, 1, .05, group="Детали"),
+            f("color_balance", "Насыщенность", .35, 0, 1, .05, group="Цвет"),
+            f("sharpening", "Резкость", .35, 0, 1, .05, group="Детали"),
+        ), result_type="PIPELINE", use_cases=("Быстро улучшить умеренно тусклые снимки",),
+        limitations=("Это эвристический набор операций, а не оценка идеального результата.",
+                     "Засвеченные или смазанные исходные детали восстановить нельзя.",
+                     "Обработка ограничена четырьмя миллионами пикселей."),
+        presets=(dict(name_ru="Бережно", parameters=dict(strength=.35, noise_suppression=.15, color_balance=.2, sharpening=.15)),
+                 dict(name_ru="Выразительнее", parameters=dict(strength=.85, noise_suppression=.3, color_balance=.6, sharpening=.55)))),
+    Method("night_photo_fix", "Ночное фото: осветлить и очистить",
+        "Сначала сглаживание цветового шума, затем коррекция теней, CLAHE и резкость.",
+        "Фотоулучшение", s10.night_photo_fix, (
+            f("strength", "Осветление теней", .65, 0, 1, .05),
+            f("noise_suppression", "Шумоподавление", .65, 0, 1, .05),
+            f("sharpening", "Резкость", .2, 0, 1, .05),
+        ), result_type="PIPELINE", limitations=("Может проявлять шум и полосы при сильном осветлении.",
+                     "Не возвращает информацию, отсутствующую в исходной тёмной фотографии.",
+                     "Лимит 4 млн пикселей."),
+        presets=(dict(name_ru="Тихие тени", parameters=dict(strength=.4, noise_suppression=.8, sharpening=.1)),
+                 dict(name_ru="Светлее", parameters=dict(strength=.9, noise_suppression=.75)))),
+    Method("landscape_photo_fix", "Пейзаж: контраст и цвет",
+        "Сжатие ярких тонов, умеренный локальный контраст, чёткость и насыщенность.",
+        "Фотоулучшение", s10.landscape_photo_fix, (
+            f("strength", "Контраст и яркие тона", .65, 0, 1, .05),
+            f("clarity", "Локальная чёткость", .5, 0, 1.5, .05),
+            f("saturation", "Насыщенность", .35, 0, 1.5, .05),
+        ), result_type="PIPELINE", limitations=("Эвристика не распознаёт небо или природу по семантике.",
+                   "Большие значения могут создать ореолы и чрезмерный цвет. Лимит 4 млн пикселей."),
+        presets=(dict(name_ru="Натурально", parameters=dict(strength=.4, clarity=.3, saturation=.2)),
+                 dict(name_ru="Выразительно", parameters=dict(strength=.85, clarity=.8, saturation=.7)))),
+    Method("shadow_recovery", "Осветлить тени", "Усиливает затемнённые области по яркости без смены геометрии.",
+        "Фотоулучшение", s10.shadow_recovery, (
+            f("strength", "Осветление", .5, 0, 1, .05),
+            f("pivot", "Граница теней", .55, .2, .85, .05, "Относительная яркость от 0 до 1."),
+        ), limitations=("Не восстанавливает отсутствующие данные из полностью чёрных участков.",)),
+    Method("highlight_recovery", "Смягчить пересвет", "Сжимает яркие тона, не восстанавливая потерянные данные сенсора.",
+        "Фотоулучшение", s10.highlight_recovery, (
+            f("strength", "Сжатие", .5, 0, 1, .05),
+            f("pivot", "Граница ярких тонов", .65, .3, .9, .05),
+        ), limitations=("Засвеченные пиксели не содержат деталей, которые можно восстановить." ,)),
+    Method("clarity_filter", "Чёткость: локальный контраст", "Усиление средних пространственных частот в яркости LAB.",
+        "Фотоулучшение", s10.clarity_filter, (
+            f("strength", "Интенсивность", .4, 0, 1.5, .05),
+            f("radius", "Масштаб деталей", 3, .5, 12, .5, unit="px"),
+        ), limitations=("Может проявлять шум и создавать ореолы вокруг ярких границ.",)),
+    Method("sepia_effect", "Сепия", "Классическое тёплое тонирование; интенсивность регулируется.",
+        "Художественные эффекты", s10.sepia, (
+            f("strength", "Интенсивность", .85, 0, 1, .05),
+        ), presets=(dict(name_ru="Нежно", parameters=dict(strength=.4)),
+                   dict(name_ru="Классика", parameters=dict(strength=1.0)))),
+    Method("posterize_effect", "Постеризация", "Квантование каналов RGB до заданного количества уровней.",
+        "Художественные эффекты", s10.posterize_effect, (
+            integer("levels", "Уровней на канал", 5, 2, 32),
+            f("strength", "Интенсивность", 1, 0, 1, .05),
+        ), limitations=("Уменьшение уровней необратимо теряет градации цвета.",)),
+    Method("pencil_sketch", "Карандашный рисунок", "Имитация графитового штриха по инвертированной яркости.",
+        "Художественные эффекты", s10.pencil_sketch, (
+            f("blur_sigma", "Масштаб штриха σ", 7, 1, 20, .5, unit="px"),
+            f("strength", "Интенсивность", 1, 0, 1, .05),
+        ), limitations=("Это стилизация, а не извлечение настоящих карандашных линий. Лимит 4 млн пикселей.",)),
+    Method("cartoon_effect", "Мультяшный эффект", "Билатеральное сглаживание → дискретизация цветов → линии Canny.",
+        "Художественные эффекты", s10.cartoon_effect, (
+            integer("levels", "Уровни палитры", 6, 2, 16),
+            integer("edge_threshold", "Чувствительность линий", 75, 20, 250),
+            f("strength", "Интенсивность", 1, 0, 1, .05),
+        ), limitations=("Может убрать мелкие текстуры и создать тёмные контуры. Лимит 4 млн пикселей.",)),
+    Method("vignette_effect", "Виньетка", "Плавное затемнение ближе к краям кадра.",
+        "Художественные эффекты", s10.vignette_effect, (
+            f("strength", "Затемнение", .55, 0, 1, .05),
+            f("radius", "Радиус светлой области", .8, .15, 1.2, .05),
+        ), limitations=("Меняет освещённость краёв; не имитирует физически точную оптику." ,)),
+    Method("apply_colormap", "Псевдоцвет: карта яркости", "Визуализирует яркость снимка палитрой; это не температура.",
+        "Цветовые карты", s10.apply_colormap, (
+            select("palette", "Палитра", "viridis", ("viridis", "plasma", "inferno", "magma", "jet", "hot", "turbo"),
+                   "Цвет кодирует интенсивность входного снимка, а не физическую величину."),
+            integer("low", "Нижняя граница", 0, 0, 254),
+            integer("high", "Верхняя граница", 255, 1, 255),
+            boolean("invert", "Инвертировать яркость"),
+            f("strength", "Наложение псевдоцвета", 1, 0, 1, .05),
+        ), result_type="COLORMAP", limitations=("Псевдоцвет не означает измерение температуры, глубины или химического состава.",
+                 "Палитры не калиброваны в физических единицах."),
+        presets=(dict(name_ru="Viridis", parameters=dict(palette="viridis")),
+                 dict(name_ru="Инфракрасная стилизация", parameters=dict(palette="inferno")),
+                 dict(name_ru="Контрастный JET", parameters=dict(palette="jet")))),
+    Method("microscope_contrast", "Контраст микроснимка (исследовательский)",
+        "Небольшое медианное сглаживание → CLAHE по яркости LAB.",
+        "Научная обработка", s10.microscope_contrast, (
+            f("strength", "Локальный контраст", .7, 0, 1, .05),
+            f("clip_limit", "Предел CLAHE", 2, 1, 5, .25),
+            f("denoise", "Сглаживание", .25, 0, 1, .05),
+        ), result_type="PIPELINE", limitations=("Только визуальная предобработка, не медицинская диагностика.",
+                "Может изменить визуальную выраженность структур; для измерений храните оригинал. Лимит 4 млн пикселей.",)),
+    Method("particle_analysis", "Частицы: количество и площади (px²)",
+        "Бинарный порог → связные компоненты → рамки и площади в пикселях.",
+        "Научная обработка", s10.particle_analysis, (
+            integer("threshold", "Порог яркости", 127, 0, 255),
+            boolean("invert", "Тёмные частицы на светлом"),
+            integer("min_area", "Мин. площадь", 25, 1, 100000, unit="px²"),
+            integer("max_objects", "Показать не более", 100, 1, 300),
+        ), result_type="OVERLAY", limitations=("2D площадь в пикселях: нет калибровки масштаба или идентификации клеток.",
+                 "Не медицинская диагностика; порог и фон влияют на подсчёт. Лимит 4 млн пикселей.")),
+
 )
 
 REGISTRY = {method.method_id: method for method in METHODS}
@@ -1201,6 +1309,8 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
             (("tl_x", "tl_y"), ("tr_x", "tr_y"), ("br_x", "br_y"), ("bl_x", "bl_y"))])
         if not _valid_quad(pts, 101, 101, 0.002):
             raise InvalidParameters("Четыре ручных угла должны образовывать выпуклый четырёхугольник")
+    if method_id == "apply_colormap" and parameters["low"] >= parameters["high"]:
+        raise InvalidParameters("Псевдоцвет: нижняя граница должна быть меньше верхней")
     if method_id == "resize":
         if parameters["width"] * parameters["height"] > 12_000_000:
             raise InvalidParameters("Новый размер превышает 12 млн пикселей")

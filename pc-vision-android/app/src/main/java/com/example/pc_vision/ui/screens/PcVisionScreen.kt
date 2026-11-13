@@ -28,6 +28,7 @@ import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.OcrResult
+import com.example.pc_vision.network.PipelineStep
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 private enum class AssetPickerTarget { PHOTO_A, PHOTO_B }
@@ -45,6 +46,7 @@ fun PcVisionScreen(
     featureMetrics: FeatureMetrics? = null,
     documentResult: DocumentResult? = null,
     ocrResult: OcrResult? = null,
+    pipelineSteps: List<PipelineStep>? = null,
     methodCatalog: List<MethodDto>,
     onProcessDynamicMethod: (String, Map<String, String>) -> Unit,
     isLoading: Boolean,
@@ -536,6 +538,7 @@ fun PcVisionScreen(
                             featureMetrics = featureMetrics,
                             documentResult = documentResult,
                             ocrResult = ocrResult,
+                            pipelineSteps = pipelineSteps,
                             onDocumentCornersUse = if (dynamicMethod?.methodId == "document_borders" &&
                                 documentResult?.cornersPercent?.size == 4) {
                                 { corners ->

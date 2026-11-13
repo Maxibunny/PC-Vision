@@ -33,7 +33,7 @@ class DocumentsS09Tests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(name, REGISTRY)
                 self.assertTrue(REGISTRY[name].category)
-        self.assertEqual(len(REGISTRY), 101)
+        self.assertGreaterEqual(len(REGISTRY), 101)
         self.assertEqual(catalog()['count'], len(REGISTRY))
         self.assertEqual(REGISTRY['ocr_extract_text'].result_type, 'OCR')
 

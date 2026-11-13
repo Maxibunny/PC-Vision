@@ -70,6 +70,13 @@ data class OcrResult(
     @SerializedName("boxes_shown") val boxesShown: Int = 0
 )
 
+/** S10: actual processing steps in execution order; not an inferred description. */
+data class PipelineStep(
+    @SerializedName("name_ru") val nameRu: String = "",
+    val algorithm: String = "",
+    val parameters: Map<String, Any?> = emptyMap()
+)
+
 data class ProcessImageResponse(
     val original: String,
     val processed: String,
@@ -78,5 +85,6 @@ data class ProcessImageResponse(
     val analysis: ImageAnalysis? = null,
     val document: DocumentResult? = null,
     val ocr: OcrResult? = null,
+    @SerializedName("pipeline_steps") val pipelineSteps: List<PipelineStep>? = null,
     @SerializedName("feature_metrics") val featureMetrics: FeatureMetrics? = null
 )

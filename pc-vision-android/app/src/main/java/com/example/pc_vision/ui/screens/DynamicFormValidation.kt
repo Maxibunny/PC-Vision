@@ -135,5 +135,9 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
             errors.add("Углы листа: выберите четыре точки по часовой стрелке без пересечений")
         }
     }
+    if (method.methodId == "apply_colormap" &&
+        (value("low") ?: 0.0) >= (value("high") ?: 255.0)) {
+        errors.add("Псевдоцвет: нижняя граница должна быть меньше верхней")
+    }
     return errors.distinct()
 }

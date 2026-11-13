@@ -15,6 +15,7 @@ import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.OcrResult
+import com.example.pc_vision.network.PipelineStep
 import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.utils.ImageSaver
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val documentResult: StateFlow<DocumentResult?> = _documentResult
     private val _ocrResult = MutableStateFlow<OcrResult?>(null)
     val ocrResult: StateFlow<OcrResult?> = _ocrResult
+
+    private val _pipelineSteps = MutableStateFlow<List<PipelineStep>?>(null)
+    val pipelineSteps: StateFlow<List<PipelineStep>?> = _pipelineSteps
 
     private var processingJob: Job? = null
     val processedBase64: StateFlow<String?> = _processedBase64
@@ -157,6 +161,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
+                _pipelineSteps.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
                 _message.value = "Фото A из галереи выбрано"
@@ -219,6 +224,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
+                _pipelineSteps.value = null
                 _saveResultMessage.value = null
                 _message.value = "Фото B: $source"
             } catch (error: CancellationException) {
@@ -251,6 +257,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _imageAnalysis.value = null
         _documentResult.value = null
         _ocrResult.value = null
+        _pipelineSteps.value = null
         _saveResultMessage.value = null
         _message.value = "Фотография B убрана"
     }
@@ -267,6 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
+                _pipelineSteps.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
                 _message.value = "Фото A: встроенное изображение $fileName"
@@ -530,6 +538,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = response.analysis
                 _documentResult.value = response.document
                 _ocrResult.value = response.ocr
+                _pipelineSteps.value = response.pipelineSteps
                 _isBackendOnline.value = true
                 _backendStatusMessage.value = "Backend подключен"
                 _message.value = "Готово: ${response.method}"
@@ -543,6 +552,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
+                _pipelineSteps.value = null
                 _processedBitmap.value = null
                 if (e is IOException) _isBackendOnline.value = false
 
@@ -719,6 +729,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = response.analysis
                 _documentResult.value = response.document
                 _ocrResult.value = response.ocr
+                _pipelineSteps.value = response.pipelineSteps
                 _processedBitmap.value = bitmap
                 _isBackendOnline.value = true
                 _message.value = "Готово: ${response.method}"
@@ -731,6 +742,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
+                _pipelineSteps.value = null
                 _processedBitmap.value = null
                 if (e is IOException) _isBackendOnline.value = false
                 val details = if (e is HttpException) {

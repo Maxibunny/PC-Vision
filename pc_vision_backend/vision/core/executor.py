@@ -54,6 +54,10 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None,
             "akaze_features", "sift_features", "hough_circles") else 4_000_000
     if method_id.startswith("document_") or method_id == "ocr_extract_text":
         pixel_limits[method_id] = 3_000_000 if method_id == "ocr_extract_text" else 4_000_000
+    # S10: multiple full-frame buffers in CLAHE/denoising/connected components.
+    for s10_key in ("auto_photo_fix", "night_photo_fix", "landscape_photo_fix",
+                    "microscope_contrast", "particle_analysis", "pencil_sketch", "cartoon_effect"):
+        pixel_limits[s10_key] = 4_000_000
     maximum = pixel_limits.get(method_id)
     if maximum is not None and image.width * image.height > maximum:
         raise InvalidParameters(f"Метод {method_id}: ограничение {maximum:,} пикселей; уменьшите изображение")

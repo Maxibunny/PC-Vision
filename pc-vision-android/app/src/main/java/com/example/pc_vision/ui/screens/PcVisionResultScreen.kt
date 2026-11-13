@@ -40,6 +40,7 @@ import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.DocumentCorner
 import com.example.pc_vision.network.OcrResult
+import com.example.pc_vision.network.PipelineStep
 
 /** Просмотр оригинала/результата, жесты и экспорт. */
 @Composable
@@ -52,6 +53,7 @@ internal fun ResultDesignScreen(
     featureMetrics: FeatureMetrics? = null,
     documentResult: DocumentResult? = null,
     ocrResult: OcrResult? = null,
+    pipelineSteps: List<PipelineStep>? = null,
     onDocumentCornersUse: ((List<DocumentCorner>) -> Unit)? = null,
     isLoading: Boolean,
     isSavingResult: Boolean,
@@ -229,12 +231,13 @@ internal fun ResultDesignScreen(
         // Statistics and OCR can be long; keep the image and action bar reachable
         // on small screens rather than letting cards consume all vertical space.
         if (documentResult != null || ocrResult != null || featureMetrics != null ||
-            componentMetrics != null || imageAnalysis != null) {
+            componentMetrics != null || imageAnalysis != null || pipelineSteps != null) {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+            pipelineSteps?.let { steps -> PipelineStepsPanel(steps) }
             documentResult?.let { doc ->
                 DocumentResultPanel(doc, onDocumentCornersUse)
             }
