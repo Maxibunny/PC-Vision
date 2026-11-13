@@ -13,6 +13,7 @@ from vision.core.registry import REGISTRY, InvalidParameters, catalog, validate_
 from vision.methods.image_matching import RegistrationFailed
 from vision.methods.documents_s09 import DocumentNotFound
 from vision.methods.ocr_s09 import OCRUnavailable
+from vision.methods.comparison_s11 import ComparisonNotPossible
 from vision.methods import segmentation as s06
 from vision.methods import image_analysis as s07_analysis
 
@@ -53,6 +54,7 @@ def process_image(request):
         start = time.monotonic()
         processed = execute(image, method_id, supplied, secondary_image=second)
         elapsed = round((time.monotonic() - start) * 1000)
+        comparison = processed.info.pop("pcvision_comparison", None)
         feature_metrics = processed.info.pop("pcvision_feature_metrics", None)
         document = processed.info.pop("pcvision_document", None)
         ocr = processed.info.pop("pcvision_ocr", None)
@@ -70,6 +72,7 @@ def process_image(request):
             analysis = None
         return JsonResponse({
             "analysis": analysis,
+            "comparison": comparison,
             "metrics": metrics,
             "feature_metrics": feature_metrics,
             "document": document,
@@ -80,6 +83,8 @@ def process_image(request):
             "method": method_id,
             "duration_ms": elapsed,
         })
+    except ComparisonNotPossible as exc:
+        return api_error("COMPARISON_SIZE_MISMATCH", str(exc), 422)
     except DocumentNotFound as exc:
         return api_error("DOCUMENT_NOT_FOUND", str(exc), 422)
     except OCRUnavailable as exc:

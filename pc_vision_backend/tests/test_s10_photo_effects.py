@@ -35,13 +35,13 @@ class S10Tests(unittest.TestCase):
         cls.alpha = alpha
 
     def test_catalog_all_methods_and_categories(self):
-        self.assertEqual(len(REGISTRY), 115)
+        self.assertGreaterEqual(len(REGISTRY), 115)
         for key in S10_METHODS:
             with self.subTest(key=key):
                 self.assertIn(key, REGISTRY)
                 self.assertTrue(REGISTRY[key].category)
                 self.assertFalse(REGISTRY[key].as_dict()['mcp_available'])
-        self.assertEqual(catalog()['count'], 115)
+        self.assertEqual(catalog()['count'], len(REGISTRY))
 
     def test_all_preserve_alpha_size_and_input(self):
         original = np.array(self.rgba)

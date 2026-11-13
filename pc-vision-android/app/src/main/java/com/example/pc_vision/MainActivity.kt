@@ -60,6 +60,12 @@ class MainActivity : ComponentActivity() {
             val processedBitmap by viewModel.processedBitmap.collectAsState()
             val componentMetrics by viewModel.componentMetrics.collectAsState()
             val imageAnalysis by viewModel.imageAnalysis.collectAsState()
+            val comparison by viewModel.comparison.collectAsState()
+            val history by viewModel.history.collectAsState()
+            val savedPresets by viewModel.savedPresets.collectAsState()
+            val activeVersionId by viewModel.activeVersionId.collectAsState()
+            val activeSessionId by viewModel.activeSessionId.collectAsState()
+            val historyMessage by viewModel.historyMessage.collectAsState()
             val featureMetrics by viewModel.featureMetrics.collectAsState()
             val documentResult by viewModel.documentResult.collectAsState()
             val ocrResult by viewModel.ocrResult.collectAsState()
@@ -83,6 +89,20 @@ class MainActivity : ComponentActivity() {
                 processedBitmap = processedBitmap,
                 componentMetrics = componentMetrics,
                 imageAnalysis = imageAnalysis,
+                comparison = comparison,
+                history = history,
+                savedPresets = savedPresets,
+                activeVersionId = activeVersionId,
+                activeSessionId = activeSessionId,
+                historyMessage = historyMessage,
+                onHistoryOpen = viewModel::openHistoryVersion,
+                onHistoryOriginal = viewModel::openHistoryOriginal,
+                onHistoryUndo = viewModel::historyUndo,
+                onHistoryRedo = viewModel::historyRedo,
+                onHistoryFavorite = viewModel::toggleHistoryFavorite,
+                onHistoryDeleteVersion = viewModel::deleteHistoryVersion,
+                onHistorySavePreset = viewModel::saveHistoryPreset,
+                onHistoryDeletePreset = viewModel::deleteHistoryPreset,
                 featureMetrics = featureMetrics,
                 documentResult = documentResult,
                 ocrResult = ocrResult,

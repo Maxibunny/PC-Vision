@@ -19,6 +19,7 @@ from vision.methods import features_s08 as s08
 from vision.methods import image_matching as s08_match
 from vision.methods import documents_s09 as doc09, ocr_s09 as ocr09
 from vision.methods import photo_effects_s10 as s10
+from vision.methods import comparison_s11 as s11
 
 
 @dataclass(frozen=True)
@@ -1027,6 +1028,32 @@ METHODS = (
         presets=(dict(name_ru="Сопоставить строго", parameters=dict(ratio=0.66, min_inlier_ratio=0.5)),
                  dict(name_ru="Проверить наложение", parameters=dict(mode="overlay", alpha=0.5)),
                  dict(name_ru="Карта разницы", parameters=dict(mode="difference"))),
+    ),
+
+    # S11: paired, pixel-aligned reference comparisons (not subjective quality scores).
+    Method("compare_quality", "Сравнить качество A и B: MSE, PSNR, SSIM",
+        "Пиксельные метрики одинаковых по размеру изображений A и B без автоматического выравнивания.",
+        "Сравнение и метрики", s11.compare_quality, (),
+        result_type="ANALYSIS", input_types=("IMAGE", "REFERENCE_IMAGE"),
+        use_cases=("Проверить реконструкцию или изменение относительно эталона B",),
+        limitations=("A и B должны иметь абсолютно одинаковый размер и геометрию.",
+                     "При совпадении PSNR не определён как конечное число (интерпретируется как бесконечность).",
+                     "MSE/PSNR/SSIM не определяют субъективную красоту фото."),
+    ),
+    Method("difference_heatmap", "Карта отличий A и B",
+        "Пороговая карта абсолютных попиксельных отличий с метриками MSE, PSNR и SSIM.",
+        "Сравнение и метрики", s11.difference_heatmap, (
+            integer("threshold", "Игнорировать отклонения меньше", 5, 0, 120,
+                    description="Среднее абсолютное отличие RGB; меньше порога — чёрный пиксель."),
+            f("intensity", "Усиление разницы", 2.0, 0.1, 10.0, 0.1,
+              "Только визуальное усиление, метрики вычисляются по исходным данным."),
+            select("view", "Вид карты", "heatmap", ("heatmap", "gray", "overlay"),
+                   "heatmap — псевдоцвет, gray — чёрно-белая, overlay — поверх фото A."),
+        ), result_type="OVERLAY", input_types=("IMAGE", "REFERENCE_IMAGE"),
+        limitations=("A и B должны иметь одинаковое разрешение и быть совмещены.",
+                     "Псевдоцвет отражает отличие значений пикселей, а не температуру."),
+        presets=(dict(name_ru="Мелкие отличия", parameters=dict(threshold=2, intensity=4.0)),
+                 dict(name_ru="Крупные отличия", parameters=dict(threshold=20, intensity=2.0))),
     ),
 
     # S09: documents and OCR. Same generic multipart endpoint; OCR also returns text metadata.

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
+import com.example.pc_vision.network.ComparisonMetrics
 import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.DocumentCorner
@@ -50,6 +51,12 @@ internal fun ResultDesignScreen(
     processedBitmap: Bitmap?,
     componentMetrics: ComponentMetrics? = null,
     imageAnalysis: ImageAnalysis? = null,
+    comparison: ComparisonMetrics? = null,
+    onOpenHistory: () -> Unit = {},
+    onHistoryUndo: () -> Unit = {},
+    onHistoryRedo: () -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
     featureMetrics: FeatureMetrics? = null,
     documentResult: DocumentResult? = null,
     ocrResult: OcrResult? = null,
@@ -231,7 +238,7 @@ internal fun ResultDesignScreen(
         // Statistics and OCR can be long; keep the image and action bar reachable
         // on small screens rather than letting cards consume all vertical space.
         if (documentResult != null || ocrResult != null || featureMetrics != null ||
-            componentMetrics != null || imageAnalysis != null || pipelineSteps != null) {
+            componentMetrics != null || imageAnalysis != null || comparison != null || pipelineSteps != null) {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp)
                     .verticalScroll(rememberScrollState()),
@@ -258,6 +265,7 @@ internal fun ResultDesignScreen(
             }
     
             imageAnalysis?.let { ImageAnalyticsPanel(it) }
+            comparison?.let { ComparisonMetricsPanel(it) }
             }
         }
 
@@ -271,6 +279,18 @@ internal fun ResultDesignScreen(
                 isLoading = isSavingResult,
                 isError = message.startsWith("Ошибка")
             )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilledTonalButton(onClick = onHistoryUndo, enabled = canUndo, modifier = Modifier.weight(1f)) {
+                Text("↶ Шаг назад")
+            }
+            FilledTonalButton(onClick = onHistoryRedo, enabled = canRedo, modifier = Modifier.weight(1f)) {
+                Text("↷ Шаг вперёд")
+            }
+            FilledTonalButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) {
+                Text("История")
+            }
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -77,12 +77,24 @@ data class PipelineStep(
     val parameters: Map<String, Any?> = emptyMap()
 )
 
+data class ComparisonMetrics(
+    val width: Int = 0,
+    val height: Int = 0,
+    val mse: Double = 0.0,
+    val mae: Double = 0.0,
+    @SerializedName("psnr_db") val psnrDb: Double? = null,
+    val ssim: Double = 0.0,
+    val identical: Boolean = false,
+    @SerializedName("compared_pixels") val comparedPixels: Long = 0
+)
+
 data class ProcessImageResponse(
     val original: String,
     val processed: String,
     val method: String,
     val metrics: ComponentMetrics? = null,
     val analysis: ImageAnalysis? = null,
+    val comparison: ComparisonMetrics? = null,
     val document: DocumentResult? = null,
     val ocr: OcrResult? = null,
     @SerializedName("pipeline_steps") val pipelineSteps: List<PipelineStep>? = null,

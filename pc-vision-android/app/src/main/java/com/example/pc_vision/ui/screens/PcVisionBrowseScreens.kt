@@ -29,6 +29,7 @@ internal fun MainDesignScreen(
     onCheckBackend: () -> Unit,
     onPickImage: () -> Unit,
     onPickGalleryImage: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenGroup: (DesignMethodGroup) -> Unit
 ) {
     Column(
@@ -71,6 +72,10 @@ internal fun MainDesignScreen(
         )
         FilledTonalButton(onClick = onPickGalleryImage, modifier = Modifier.fillMaxWidth()) {
             Text("Выбрать фотографию из галереи")
+        }
+
+        FilledTonalButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
+            Text("История обработки · версии · пресеты")
         }
 
         AnimatedVisibility(visible = message.isNotBlank() || isLoading) {

@@ -12,12 +12,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.pc_vision.network.RetrofitInstance
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
+import com.example.pc_vision.network.ComparisonMetrics
 import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.OcrResult
 import com.example.pc_vision.network.PipelineStep
 import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.utils.ImageSaver
+import com.example.pc_vision.utils.decodeImagePreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -36,8 +38,31 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.FileOutputStream
 import org.json.JSONObject
+import com.example.pc_vision.history.HistoryVersion
+import com.example.pc_vision.history.SavedPreset
+import com.example.pc_vision.history.LocalHistoryStore
+import com.example.pc_vision.history.HistoryNavigation
+import java.util.UUID
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val archive = LocalHistoryStore(application)
+    private var currentSessionId: String = UUID.randomUUID().toString()
+        set(value) {
+            field = value
+            _activeSessionId.value = value
+        }
+    private val _activeSessionId = MutableStateFlow(currentSessionId)
+    val activeSessionId: StateFlow<String> = _activeSessionId
+    private val _activeVersionId = MutableStateFlow<String?>(null)
+    val activeVersionId: StateFlow<String?> = _activeVersionId
+    private val _history = MutableStateFlow<List<HistoryVersion>>(emptyList())
+    val history: StateFlow<List<HistoryVersion>> = _history
+    private val _savedPresets = MutableStateFlow<List<SavedPreset>>(emptyList())
+    val savedPresets: StateFlow<List<SavedPreset>> = _savedPresets
+    private val _historyMessage = MutableStateFlow<String?>(null)
+    val historyMessage: StateFlow<String?> = _historyMessage
+    private var restoredPng = false
 
     private val _selectedImageUri = MutableStateFlow<Uri?>(null)
     val selectedImageUri: StateFlow<Uri?> = _selectedImageUri
@@ -62,6 +87,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _featureMetrics = MutableStateFlow<FeatureMetrics?>(null)
     val featureMetrics: StateFlow<FeatureMetrics?> = _featureMetrics
+
+    private val _comparison = MutableStateFlow<ComparisonMetrics?>(null)
+    val comparison: StateFlow<ComparisonMetrics?> = _comparison
 
     private val _imageAnalysis = MutableStateFlow<ImageAnalysis?>(null)
     val imageAnalysis: StateFlow<ImageAnalysis?> = _imageAnalysis
@@ -97,6 +125,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         checkBackendHealth()
+        viewModelScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) { archive.versions() to archive.presets() }
+                _history.value = loaded.first
+                _savedPresets.value = loaded.second
+            } catch (error: Exception) {
+                _historyMessage.value = error.message ?: "Ошибка чтения истории"
+            }
+        }
     }
 
     fun checkBackendHealth() {
@@ -155,10 +192,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 _selectedImageUri.value = importGalleryImage(uri, "pcvision_gallery_")
+                currentSessionId = UUID.randomUUID().toString()
+                _activeVersionId.value = null
                 _processedBase64.value = null
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _comparison.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
                 _pipelineSteps.value = null
@@ -222,6 +262,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _comparison.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
                 _pipelineSteps.value = null
@@ -255,6 +296,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _componentMetrics.value = null
         _featureMetrics.value = null
         _imageAnalysis.value = null
+        _comparison.value = null
         _documentResult.value = null
         _ocrResult.value = null
         _pipelineSteps.value = null
@@ -268,10 +310,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 _selectedImageUri.value = importBundledImage(fileName, "pcvision_asset_a_")
+                currentSessionId = UUID.randomUUID().toString()
+                _activeVersionId.value = null
                 _processedBase64.value = null
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _comparison.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
                 _pipelineSteps.value = null
@@ -533,15 +578,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _processedBitmap.value = withContext(Dispatchers.Default) { decodeBase64ToBitmap(response.processed) }
                     ?: throw IOException("Сервер вернул некорректное изображение")
                 _processedBase64.value = response.processed
+                restoredPng = response.processed.startsWith("data:image/png;", ignoreCase = true)
                 _componentMetrics.value = response.metrics
                 _featureMetrics.value = response.featureMetrics
                 _imageAnalysis.value = response.analysis
+                _comparison.value = response.comparison
                 _documentResult.value = response.document
                 _ocrResult.value = response.ocr
                 _pipelineSteps.value = response.pipelineSteps
                 _isBackendOnline.value = true
                 _backendStatusMessage.value = "Backend подключен"
-                _message.value = "Готово: ${response.method}"
+                val legacyParams = when (method) {
+                    "gamma_correction" -> mapOf("gamma" to gamma, "gamma_gain" to gammaGain,
+                        "gamma_offset" to gammaOffset, "gamma_channel" to gammaChannel,
+                        "gamma_invert" to gammaInvert.toString())
+                    "blur" -> mapOf("radius" to blurRadius)
+                    "grayscale_weighted" -> mapOf("gray_r_weight" to grayRWeight,
+                        "gray_g_weight" to grayGWeight, "gray_b_weight" to grayBWeight,
+                        "gray_normalize" to grayNormalize.toString(), "gray_invert" to grayInvert.toString())
+                    "grayscale_average" -> mapOf("gray_mode" to grayMode, "gray_invert" to grayInvert.toString())
+                    "linear_contrast" -> mapOf("contrast_mode" to contrastMode,
+                        "contrast_per_channel" to contrastPerChannel.toString(),
+                        "contrast_in_min" to contrastInMin, "contrast_in_max" to contrastInMax,
+                        "contrast_out_min" to contrastOutMin, "contrast_out_max" to contrastOutMax,
+                        "contrast_clip_low" to contrastClipLow, "contrast_clip_high" to contrastClipHigh,
+                        "contrast_invert" to contrastInvert.toString())
+                    "gray_world" -> mapOf("gray_world_strength" to grayWorldStrength,
+                        "gray_world_max_gain" to grayWorldMaxGain,
+                        "gray_world_statistic" to grayWorldStatistic,
+                        "gray_world_preserve_luminance" to grayWorldPreserveLuminance.toString())
+                    "color_correction" -> mapOf("Rsrc" to hexToRgbCsv(rsrcHex),
+                        "Rdst" to hexToRgbCsv(rdstHex), "color_pairs" to colorPairs,
+                        "strength" to strength, "sigma" to sigma)
+                    else -> emptyMap()
+                }
+                val saved = tryArchive(uri, method, legacyParams, response.processed)
+                _message.value = if (saved) "Готово: ${response.method} · сохранено в историю"
+                    else "Готово: ${response.method} · история не сохранена"
 
             } catch (e: CancellationException) {
                 throw e
@@ -550,6 +623,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _comparison.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
                 _pipelineSteps.value = null
@@ -575,12 +649,144 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Failing to archive must never discard a successfully processed image. */
+    private suspend fun tryArchive(
+        uri: Uri, methodId: String, params: Map<String, String>, result: String
+    ): Boolean {
+        return try {
+            val specTitle = _catalogMethods.value.firstOrNull { it.methodId == methodId }?.nameRu
+                ?: methodId
+            val entry = withContext(Dispatchers.IO) {
+                archive.append(uri, currentSessionId, _activeVersionId.value,
+                    methodId, specTitle, params, result)
+            }
+            _history.value = _history.value + entry
+            _activeVersionId.value = entry.id
+            _historyMessage.value = null
+            true
+        } catch (error: Exception) {
+            _historyMessage.value = "Не удалось сохранить версию: ${error.message}"
+            false
+        }
+    }
+
+    fun openHistoryVersion(id: String) {
+        processingJob?.cancel()
+        viewModelScope.launch {
+            val record = _history.value.firstOrNull { it.id == id } ?: return@launch
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    decodeImagePreview(getApplication<Application>().contentResolver,
+                        Uri.fromFile(archive.resultFile(record)), maxSide = 1600)
+                        ?: throw IOException("Файл результата недоступен")
+                }
+                currentSessionId = record.sessionId
+                _selectedImageUri.value = Uri.fromFile(archive.sourceFile(record))
+                _processedBitmap.value = bitmap
+                _processedBase64.value = null
+                restoredPng = record.isPng
+                _activeVersionId.value = record.id
+                clearResultMetadata()
+                _message.value = "Открыта версия: ${record.title}"
+                _historyMessage.value = null
+            } catch (error: Exception) {
+                _historyMessage.value = "Не удалось открыть версию: ${error.message}"
+            }
+        }
+    }
+
+    fun openHistoryOriginal(sessionId: String) {
+        processingJob?.cancel()
+        val entry = _history.value.firstOrNull { it.sessionId == sessionId } ?: return
+        val source = archive.sourceFile(entry)
+        if (!source.isFile) { _historyMessage.value = "Оригинал отсутствует"; return }
+        currentSessionId = sessionId
+        _activeVersionId.value = null
+        _selectedImageUri.value = Uri.fromFile(source)
+        _processedBitmap.value = null
+        _processedBase64.value = null
+        clearResultMetadata()
+        _message.value = "Открыт оригинал; версии истории сохранены"
+    }
+
+    fun historyUndo() {
+        val current = _activeVersionId.value ?: return
+        val entry = _history.value.firstOrNull { it.id == current } ?: return
+        val parent = HistoryNavigation.undoId(current, _history.value)
+        if (parent == null) openHistoryOriginal(entry.sessionId)
+        else openHistoryVersion(parent)
+    }
+
+    fun historyRedo() {
+        val session = currentSessionId
+        val child = HistoryNavigation.redoId(_activeVersionId.value, session, _history.value)
+        if (child != null) openHistoryVersion(child)
+    }
+
+    fun toggleHistoryFavorite(id: String) {
+        viewModelScope.launch {
+            try {
+                _history.value = withContext(Dispatchers.IO) { archive.toggleFavorite(id) }
+            } catch (error: Exception) { _historyMessage.value = error.message }
+        }
+    }
+
+    fun deleteHistoryVersion(id: String) {
+        viewModelScope.launch {
+            try {
+                if (_activeVersionId.value == id) {
+                    // Detach the active image before deleting its last backing file.
+                    _activeVersionId.value = null
+                    _selectedImageUri.value = null
+                    _processedBitmap.value = null
+                    _processedBase64.value = null
+                    clearResultMetadata()
+                }
+                _history.value = withContext(Dispatchers.IO) { archive.deleteVersion(id) }
+                _historyMessage.value = "Версия удалена"
+            } catch (error: Exception) { _historyMessage.value = error.message }
+        }
+    }
+
+    fun saveHistoryPreset(id: String, name: String) {
+        val entry = _history.value.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch {
+            try {
+                _savedPresets.value = withContext(Dispatchers.IO) {
+                    archive.savePreset(name, entry.methodId, entry.parameters)
+                }
+                _historyMessage.value = "Пресет сохранён"
+            } catch (error: Exception) {
+                _historyMessage.value = "Пресет не сохранён: ${error.message}"
+            }
+        }
+    }
+
+    fun deleteHistoryPreset(id: String) {
+        viewModelScope.launch {
+            try { _savedPresets.value = withContext(Dispatchers.IO) { archive.deletePreset(id) } }
+            catch (error: Exception) { _historyMessage.value = error.message }
+        }
+    }
+
+    private fun clearResultMetadata() {
+        _componentMetrics.value = null
+        _featureMetrics.value = null
+        _imageAnalysis.value = null
+        _comparison.value = null
+        _documentResult.value = null
+        _ocrResult.value = null
+        _pipelineSteps.value = null
+        _saveResultMessage.value = null
+    }
+
     fun notifySavePermissionDenied() {
         _saveResultMessage.value = "Для сохранения на Android 7–9 нужен доступ к памяти"
     }
 
     fun saveProcessedImageToGallery(context: Context) {
         val bitmapToSave = _processedBitmap.value
+        val archived = _history.value.firstOrNull { it.id == _activeVersionId.value }
 
         if (bitmapToSave == null) {
             _saveResultMessage.value = "Нет результата для сохранения"
@@ -592,16 +798,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _saveResultMessage.value = null
 
             // Сервер возвращает PNG для результатов с alpha; нельзя терять его в JPEG.
-            val preserveAlpha = _processedBase64.value?.startsWith("data:image/png;", ignoreCase = true) == true
+            val preserveAlpha = restoredPng
             val extension = if (preserveAlpha) "png" else "jpg"
             val success = withContext(Dispatchers.IO) {
                 try {
-                    ImageSaver.saveBitmapToGallery(
-                        context = context,
-                        bitmap = bitmapToSave,
-                        displayName = "pc_vision_${System.currentTimeMillis()}.$extension",
-                        preserveAlpha = preserveAlpha
-                    )
+                    val name = "pc_vision_${System.currentTimeMillis()}.$extension"
+                    if (archived != null && archive.resultFile(archived).isFile) {
+                        ImageSaver.saveFileToGallery(
+                            context = context,
+                            source = archive.resultFile(archived),
+                            displayName = name,
+                            preserveAlpha = archived.isPng
+                        )
+                    } else {
+                        ImageSaver.saveBitmapToGallery(
+                            context = context,
+                            bitmap = bitmapToSave,
+                            displayName = name,
+                            preserveAlpha = preserveAlpha
+                        )
+                    }
                 } catch (e: Exception) {
                     e.printStackTrace()
                     false
@@ -724,15 +940,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val bitmap = withContext(Dispatchers.Default) { decodeBase64ToBitmap(response.processed) }
                     ?: throw IOException("Сервер вернул некорректное изображение")
                 _processedBase64.value = response.processed
+                restoredPng = response.processed.startsWith("data:image/png;", ignoreCase = true)
                 _componentMetrics.value = response.metrics
                 _featureMetrics.value = response.featureMetrics
                 _imageAnalysis.value = response.analysis
+                _comparison.value = response.comparison
                 _documentResult.value = response.document
                 _ocrResult.value = response.ocr
                 _pipelineSteps.value = response.pipelineSteps
                 _processedBitmap.value = bitmap
                 _isBackendOnline.value = true
-                _message.value = "Готово: ${response.method}"
+                val saved = tryArchive(uri, methodId, normalized, response.processed)
+                _message.value = if (saved) "Готово: ${response.method} · сохранено в историю"
+                    else "Готово: ${response.method} · история не сохранена"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -740,6 +960,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _comparison.value = null
                 _documentResult.value = null
                 _ocrResult.value = null
                 _pipelineSteps.value = null

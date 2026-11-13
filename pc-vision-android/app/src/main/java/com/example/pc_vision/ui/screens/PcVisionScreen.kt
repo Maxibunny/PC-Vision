@@ -25,6 +25,9 @@ import kotlinx.coroutines.withContext
 import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
+import com.example.pc_vision.network.ComparisonMetrics
+import com.example.pc_vision.history.HistoryVersion
+import com.example.pc_vision.history.SavedPreset
 import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.OcrResult
@@ -43,6 +46,20 @@ fun PcVisionScreen(
     processedBitmap: Bitmap?,
     componentMetrics: ComponentMetrics? = null,
     imageAnalysis: ImageAnalysis? = null,
+    comparison: ComparisonMetrics? = null,
+    history: List<HistoryVersion> = emptyList(),
+    savedPresets: List<SavedPreset> = emptyList(),
+    activeVersionId: String? = null,
+    activeSessionId: String = "",
+    historyMessage: String? = null,
+    onHistoryOpen: (String) -> Unit = {},
+    onHistoryOriginal: (String) -> Unit = {},
+    onHistoryUndo: () -> Unit = {},
+    onHistoryRedo: () -> Unit = {},
+    onHistoryFavorite: (String) -> Unit = {},
+    onHistoryDeleteVersion: (String) -> Unit = {},
+    onHistorySavePreset: (String, String) -> Unit = { _, _ -> },
+    onHistoryDeletePreset: (String) -> Unit = {},
     featureMetrics: FeatureMetrics? = null,
     documentResult: DocumentResult? = null,
     ocrResult: OcrResult? = null,
@@ -220,6 +237,13 @@ fun PcVisionScreen(
         }
     }
 
+    LaunchedEffect(activeVersionId, history, methodCatalog) {
+        history.firstOrNull { it.id == activeVersionId }?.let { version ->
+            selectedMethodTitle = version.title
+            dynamicMethod = methodCatalog.firstOrNull { it.methodId == version.methodId }
+        }
+    }
+
     LaunchedEffect(processedBitmap) {
         if (processedBitmap != null) {
             step = VisionScreenStep.Result
@@ -285,6 +309,18 @@ fun PcVisionScreen(
         }
     }
 
+    fun openSavedParameters(methodId: String, savedValues: Map<String, String>) {
+        val spec = methodCatalog.firstOrNull { it.methodId == methodId } ?: return
+        if (selectedImageUri == null) return
+        dynamicMethod = spec
+        val validKeys = spec.parameters.map { it.key }.toSet()
+        dynamicValues = spec.parameters.associate { it.key to it.defaultText } +
+            savedValues.filterKeys { it in validKeys }
+        methodDrafts[methodId] = dynamicValues
+        selectedMethodTitle = spec.nameRu
+        step = VisionScreenStep.DynamicSetup
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = ScreenBgBottom
@@ -311,6 +347,7 @@ fun PcVisionScreen(
                             onCheckBackend = onCheckBackend,
                             onPickImage = { assetPickerTarget = AssetPickerTarget.PHOTO_A },
                             onPickGalleryImage = onPickGalleryImage,
+                            onOpenHistory = { step = VisionScreenStep.History },
                             onOpenGroup = { group ->
                                 selectedGroup = group
                                 step = VisionScreenStep.Methods
@@ -528,6 +565,35 @@ fun PcVisionScreen(
                         }
                     }
 
+                    VisionScreenStep.History -> {
+                        S11HistoryScreen(
+                            versions = history,
+                            presets = savedPresets,
+                            activeId = activeVersionId,
+                            activeSessionId = activeSessionId,
+                            message = historyMessage,
+                            hasSelectedImage = selectedImageUri != null,
+                            onBack = { step = VisionScreenStep.Main },
+                            onOpen = onHistoryOpen,
+                            onOriginal = { sessionId ->
+                                onHistoryOriginal(sessionId)
+                                step = VisionScreenStep.Main
+                            },
+                            onUndo = {
+                                onHistoryUndo()
+                                if (activeVersionId != null &&
+                                    history.firstOrNull { it.id == activeVersionId }?.parentId == null)
+                                    step = VisionScreenStep.Main
+                            },
+                            onRedo = onHistoryRedo,
+                            onFavorite = onHistoryFavorite,
+                            onDeleteVersion = onHistoryDeleteVersion,
+                            onMakePreset = onHistorySavePreset,
+                            onApplyPreset = ::openSavedParameters,
+                            onDeletePreset = onHistoryDeletePreset
+                        )
+                    }
+
                     VisionScreenStep.Result -> {
                         ResultDesignScreen(
                             title = selectedMethodTitle,
@@ -535,6 +601,17 @@ fun PcVisionScreen(
                             processedBitmap = processedBitmap,
                             componentMetrics = componentMetrics,
                             imageAnalysis = imageAnalysis,
+                            comparison = comparison,
+                            onOpenHistory = { step = VisionScreenStep.History },
+                            onHistoryUndo = {
+                                val returningToOriginal = history.firstOrNull { it.id == activeVersionId }
+                                    ?.parentId == null
+                                onHistoryUndo()
+                                if (returningToOriginal) step = VisionScreenStep.Main
+                            },
+                            onHistoryRedo = onHistoryRedo,
+                            canUndo = activeVersionId != null,
+                            canRedo = history.any { it.sessionId == activeSessionId && it.parentId == activeVersionId },
                             featureMetrics = featureMetrics,
                             documentResult = documentResult,
                             ocrResult = ocrResult,
