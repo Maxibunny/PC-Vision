@@ -40,7 +40,7 @@ class S10Tests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn(key, REGISTRY)
                 self.assertTrue(REGISTRY[key].category)
-                self.assertFalse(REGISTRY[key].as_dict()['mcp_available'])
+                self.assertTrue(REGISTRY[key].as_dict()['mcp_available'])
         self.assertEqual(catalog()['count'], len(REGISTRY))
 
     def test_all_preserve_alpha_size_and_input(self):

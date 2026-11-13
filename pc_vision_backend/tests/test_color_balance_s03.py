@@ -28,7 +28,8 @@ class ColorBalanceS03Tests(unittest.TestCase):
                 self.assertTrue(spec['use_cases'])
                 self.assertTrue(spec['limitations'])
                 self.assertTrue(spec['presets'])
-                self.assertEqual(spec['mcp_available'], False)
+                self.assertTrue(spec['mcp_available'])
+                self.assertEqual(spec['mcp_tool'], f'cv_{method_id}')
                 for preset in spec['presets']:
                     validate_parameters(method_id, preset['parameters'])
 

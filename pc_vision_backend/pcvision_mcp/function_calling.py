@@ -7,8 +7,21 @@ from __future__ import annotations
 
 import json
 
-# The model must not invent tools outside this small, explicit POC subset.
-MODEL_TOOLS = frozenset({"cv_blur", "cv_canny_edges", "cv_gray_world", "cv_gaussian_filter"})
+from vision.core.registry import REGISTRY
+
+# S13: only exact names derived from the trusted CV registry are permitted.
+# For a small LLM context select a subset with allowed=... in to_model_tools.
+MODEL_TOOLS = frozenset(f"cv_{key}" for key in REGISTRY)
+
+
+def tools_for_categories(categories: set[str] | frozenset[str]) -> frozenset[str]:
+    """Pick a small relevant model tool subset using trusted Android catalog categories.
+
+    Intended for an S14+ planner; never accept an arbitrary tool name as authorization.
+    """
+    accepted = {category.casefold() for category in categories}
+    return frozenset(f"cv_{method_id}" for method_id, item in REGISTRY.items()
+                     if item.category.casefold() in accepted)
 
 
 def to_model_tools(mcp_tools: list[dict], allowed: set[str] | frozenset[str] = MODEL_TOOLS) -> list[dict]:

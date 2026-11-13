@@ -14,6 +14,7 @@ import json
 
 from PIL import Image
 from fastmcp import Client
+from vision.core.registry import REGISTRY
 
 
 async def run(url: str | None = None) -> None:
@@ -25,8 +26,17 @@ async def run(url: str | None = None) -> None:
     async with Client(source) as client:
         tools = await client.list_tools()
         names = {tool.name for tool in tools}
-        required = {"list_methods", "ingest_image", "cv_blur", "cv_canny_edges", "cv_gray_world", "get_image_info", "get_result_image"}
-        assert required <= names, f"Missing MCP tools: {required - names}"
+        required = {"list_methods", "get_method", "ingest_image", "get_image_info",
+                    "get_result_image", "get_result_preview", "apply_cv_method"}
+        required |= {f"cv_{key}" for key in REGISTRY}
+        assert names == required, (f"MCP catalog mismatch: missing={sorted(required - names)}, "
+                                  f"extra={sorted(names - required)}")
+        assert len(tools) == 124, f"Expected 117 CV tools + 7 utilities, got {len(tools)}"
+        by_name = {tool.name: tool for tool in tools}
+        assert set(by_name["cv_compare_quality"].inputSchema["required"]) == {
+            "image_id", "reference_image_id"}, "Image B must be required"
+        assert by_name["cv_resize"].inputSchema["properties"]["width"].get("minimum") == 1
+        assert by_name["cv_resize"].inputSchema["properties"]["width"].get("maximum") == 4096
         response = await client.call_tool("list_methods", {"category": "Границы и контуры"})
         assert response.data["ok"] and response.data["count"] > 0
 
@@ -43,7 +53,7 @@ async def run(url: str | None = None) -> None:
         })).data
         assert ingested["ok"], ingested
         image_id = ingested["image"]["image_id"]
-        for name in ("cv_blur", "cv_canny_edges", "cv_gray_world"):
+        for name in ("cv_blur", "cv_canny_edges", "cv_gray_world", "cv_flip_horizontal", "cv_sepia_effect"):
             result = (await client.call_tool(name, {"image_id": image_id})).data
             assert result["ok"], {"tool": name, "result": result}
             result_id = result["result_id"]
@@ -54,7 +64,16 @@ async def run(url: str | None = None) -> None:
             with Image.open(io.BytesIO(base64.b64decode(downloaded["image"]["image_base64"]))) as opened:
                 assert opened.size == image.size
             print(f"PASS {name}: image_id={image_id}, result_id={result_id}")
-        print(f"PASS MCP tools/list: {len(tools)} tools, image bytes transported, results valid")
+        # Paired tools must be able to consume the same image stored twice under UUIDs.
+        comparison = (await client.call_tool("cv_compare_quality", {
+            "image_id": image_id, "reference_image_id": image_id,
+        })).data
+        assert comparison["ok"], comparison
+        desc = (await client.call_tool("get_method", {"method_id": "compare_quality"})).data
+        assert desc["ok"] and desc["method"]["mcp_tool"] == "cv_compare_quality"
+        print(f"PASS MCP tools/list: {len(tools)} tools (117 CV + 7 service)")
+        print("PASS MCP tools/call: 5 single-image methods + compare_quality with photo B")
+        print("PASS MCP ImageContent + binary transport + per-method input schemas")
 
 
 def main():

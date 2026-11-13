@@ -81,7 +81,8 @@ class Method:
             "use_cases": list(self.use_cases), "limitations": list(self.limitations),
             "presets": list(self.presets),
             "json_schema": parameter_model(self.method_id).model_json_schema(),
-            "mcp_available": False,  # S12–S13: не показываем несуществующие tools
+            "mcp_available": True,  # S13: cv_<method_id> registered via FastMCP
+            "mcp_tool": f"cv_{self.method_id}",
         }
 
 

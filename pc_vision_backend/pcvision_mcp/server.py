@@ -14,11 +14,14 @@ from fastmcp.utilities.types import Image as MCPImage
 from fastmcp import FastMCP
 
 from .service import MCPService
+from .generated_tools import register_generated_tools
 
 mcp = FastMCP("PCVisionTools", instructions=(
     "Локальные инструменты компьютерного зрения PC Vision. "
     "Сначала загрузите PNG/JPEG/WebP через ingest_image, получите image_id; "
     "затем примените инструмент и получите result_id. "
+    "Все методы доступны как отдельные cv_<method_id> tools; "
+    "get_method сообщает реальные ограничения и пресеты. "
     "Каталог методов и ограничения проверяются на сервере. "
     "Не использовать Canny как улучшение естественной фотографии."
 ))
@@ -156,6 +159,10 @@ def cv_gaussian_filter(image_id: str, kernel_size: int = 7,
     return _service().apply_method(image_id, "gaussian_filter", {
         "kernel_size": kernel_size, "sigma": sigma, "strength": strength,
     })
+
+
+# S13: 113 generated typed wrappers + the 4 compatibility tools above = 117 CV tools.
+register_generated_tools(mcp)
 
 
 @mcp.resource("pcvision://images/{image_id}")

@@ -41,7 +41,7 @@ class MCPService:
         # No read access to files is needed for discovery.
         methods = [{"method_id": item["method_id"], "name_ru": item["name_ru"],
                     "category": item["category"], "input_types": item["input_types"],
-                    "output_types": item["output_types"]} for item in catalog()["methods"]]
+                    "output_types": item["output_types"], "mcp_tool": item["mcp_tool"]} for item in catalog()["methods"]]
         if category:
             methods = [item for item in methods if item["category"].casefold() == category.casefold()]
         return {"ok": True, "count": len(methods), "methods": methods}
