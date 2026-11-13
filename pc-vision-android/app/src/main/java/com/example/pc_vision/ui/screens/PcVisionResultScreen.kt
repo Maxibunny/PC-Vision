@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
+import com.example.pc_vision.network.FeatureMetrics
 
 /** Просмотр оригинала/результата, жесты и экспорт. */
 @Composable
@@ -43,16 +44,40 @@ internal fun ResultDesignScreen(
     processedBitmap: Bitmap?,
     componentMetrics: ComponentMetrics? = null,
     imageAnalysis: ImageAnalysis? = null,
+    featureMetrics: FeatureMetrics? = null,
     isLoading: Boolean,
     isSavingResult: Boolean,
     saveResultMessage: String?,
     message: String,
     onBack: () -> Unit,
     onChangeMethod: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onSpectrumFrequencySelect: ((Float, Float) -> Unit)? = null
 ) {
     var viewMode by remember { mutableStateOf(ResultViewMode.Processed) }
     var compareFraction by remember { mutableFloatStateOf(0.5f) }
+    var choosingSpectrum by remember(processedBitmap) { mutableStateOf(false) }
+    if (choosingSpectrum && processedBitmap != null && onSpectrumFrequencySelect != null) {
+        SegmentationGeometryPickerDialog(
+            bitmap = processedBitmap,
+            rectangle = false,
+            title = "Частотный пик FFT",
+            instructions = "Выберите яркий пик ВНЕ центра спектра. Нулевая частота — центр. " +
+                "Затем проверьте параметры симметричного подавления частотной пары.",
+            pointError = { point ->
+                if (spectrumPeakToNotch(point) == null)
+                    "Нужен пик в диапазоне ±90% частоты Найквиста, не ближе 5% к центру."
+                else null
+            },
+            onDismiss = { choosingSpectrum = false },
+            onPick = { point, _ ->
+                spectrumPeakToNotch(point)?.let { (fx, fy) ->
+                    choosingSpectrum = false
+                    onSpectrumFrequencySelect(fx, fy)
+                }
+            }
+        )
+    }
     // Previews may be downsampled. Compare by aspect ratio, not pixel count.
     // Different crops/geometries must not be visually misregistered.
     val canCompare = originalBitmap != null && processedBitmap != null &&
@@ -182,6 +207,18 @@ internal fun ResultDesignScreen(
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center
         )
+
+        if (onSpectrumFrequencySelect != null && processedBitmap != null) {
+            FilledTonalButton(
+                onClick = { choosingSpectrum = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Выбрать частоту на спектре") }
+            Text("Нажатие на пик перенесёт координаты в фильтр FFT. " +
+                 "Подавляется симметричная пара ±f, а не только выбранная точка.",
+                 style = MaterialTheme.typography.bodySmall)
+        }
+
+        featureMetrics?.let { FeatureMetricsPanel(it) }
 
         componentMetrics?.let { stats ->
             Text(

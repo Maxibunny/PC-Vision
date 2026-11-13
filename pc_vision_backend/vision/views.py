@@ -45,6 +45,7 @@ def process_image(request):
         start = time.monotonic()
         processed = execute(image, method_id, supplied)
         elapsed = round((time.monotonic() - start) * 1000)
+        feature_metrics = processed.info.pop("pcvision_feature_metrics", None)
         metrics = None
         if method_id == "connected_components":
             params = validate_parameters(method_id, supplied)
@@ -59,6 +60,7 @@ def process_image(request):
         return JsonResponse({
             "analysis": analysis,
             "metrics": metrics,
+            "feature_metrics": feature_metrics,
             "original": as_data_uri(image),
             "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY", "ANALYSIS", "SPECTRUM", "DETAIL")),
             "method": method_id,

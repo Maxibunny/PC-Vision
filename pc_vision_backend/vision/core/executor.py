@@ -33,6 +33,12 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None):
         pixel_limits[method_id] = 1_000_000
     if method_id == "image_statistics":
         pixel_limits[method_id] = 4_000_000
+    # S08: prohibit costly whole-frame scale-space/Hough computations for huge photos.
+    if method_id in ("harris_corners", "shi_tomasi_corners", "fast_features",
+                     "orb_features", "akaze_features", "sift_features", "hough_lines",
+                     "hough_circles", "shape_analysis"):
+        pixel_limits[method_id] = 2_000_000 if method_id in (
+            "akaze_features", "sift_features", "hough_circles") else 4_000_000
     maximum = pixel_limits.get(method_id)
     if maximum is not None and image.width * image.height > maximum:
         raise InvalidParameters(f"Метод {method_id}: ограничение {maximum:,} пикселей; уменьшите изображение")

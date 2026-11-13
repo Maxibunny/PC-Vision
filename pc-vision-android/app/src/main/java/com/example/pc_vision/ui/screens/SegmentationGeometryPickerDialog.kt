@@ -38,11 +38,15 @@ internal fun SegmentationGeometryPickerDialog(
     bitmap: Bitmap,
     rectangle: Boolean,
     onDismiss: () -> Unit,
-    onPick: (ImagePercentPoint, ImagePercentPoint?) -> Unit
+    onPick: (ImagePercentPoint, ImagePercentPoint?) -> Unit,
+    title: String? = null,
+    instructions: String? = null,
+    pointError: ((ImagePercentPoint) -> String?)? = null
 ) {
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var start by remember(bitmap, rectangle) { mutableStateOf<ImagePercentPoint?>(null) }
     var end by remember(bitmap, rectangle) { mutableStateOf<ImagePercentPoint?>(null) }
+    val pointValidationError = start?.let { pointError?.invoke(it) }
     val validRect = !rectangle || (start != null && end != null &&
         kotlin.math.abs(start!!.x - end!!.x) >= 2f &&
         kotlin.math.abs(start!!.y - end!!.y) >= 2f)
@@ -50,9 +54,9 @@ internal fun SegmentationGeometryPickerDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (rectangle) "Выделите объект" else "Выберите опорную точку",
+                Text(title ?: if (rectangle) "Выделите объект" else "Выберите опорную точку",
                      style = MaterialTheme.typography.titleMedium)
-                Text(if (rectangle)
+                Text(instructions ?: if (rectangle)
                     "Нажмите два противоположных угла прямоугольника. Весь объект должен быть внутри. " +
                     "Третье нажатие начнёт выбор заново."
                     else "Нажмите внутри нужной области. Отступы вокруг фотографии не выбираются.",
@@ -95,6 +99,10 @@ internal fun SegmentationGeometryPickerDialog(
                         else if (rectangle) "Выберите второй угол" else "Точка выбрана",
                         style = MaterialTheme.typography.labelMedium)
                 }
+                if (pointValidationError != null) {
+                    Text(pointValidationError, color = MaterialTheme.colorScheme.error,
+                         style = MaterialTheme.typography.bodySmall)
+                }
                 if (rectangle && end != null && !validRect) {
                     Text("Область слишком мала: каждая сторона должна быть не меньше 2%.",
                         color = MaterialTheme.colorScheme.error,
@@ -104,7 +112,7 @@ internal fun SegmentationGeometryPickerDialog(
                     verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onDismiss) { Text("Отмена") }
                     Button(onClick = { start?.let { onPick(it, end) } },
-                        enabled = start != null && validRect && (!rectangle || end != null),
+                        enabled = start != null && pointValidationError == null && validRect && (!rectangle || end != null),
                         modifier = Modifier.weight(1f)) {
                         Text("Использовать выбор")
                     }

@@ -77,4 +77,29 @@ class DynamicFormValidationTest {
         assertFalse(formErrors(method, mapOf("frequency_x" to "3", "frequency_y" to "3")).isEmpty())
     }
 
+    @Test fun s08HoughLineThresholdsAreOrdered() {
+        val method = MethodDto(methodId = "hough_lines", parameters = listOf(
+            number("canny_low", 0f, 254f), number("canny_high", 1f, 255f)
+        ))
+        assertTrue(formErrors(method, mapOf("canny_low" to "70", "canny_high" to "160")).isEmpty())
+        assertFalse(formErrors(method, mapOf("canny_low" to "200", "canny_high" to "100")).isEmpty())
+        assertFalse(formErrors(method, mapOf("canny_low" to "100", "canny_high" to "100")).isEmpty())
+    }
+
+    @Test fun s08HoughCircleRadiusRangeIsOrdered() {
+        val method = MethodDto(methodId = "hough_circles", parameters = listOf(
+            number("min_radius", 1f, 300f), number("max_radius", 2f, 500f)
+        ))
+        assertTrue(formErrors(method, mapOf("min_radius" to "5", "max_radius" to "80")).isEmpty())
+        assertFalse(formErrors(method, mapOf("min_radius" to "80", "max_radius" to "5")).isEmpty())
+    }
+
+    @Test fun s08HarrisKernelMustBeSupportedSobelSize() {
+        val method = MethodDto(methodId = "harris_corners", parameters = listOf(
+            number("aperture_size", 3f, 7f)
+        ))
+        assertTrue(formErrors(method, mapOf("aperture_size" to "3")).isEmpty())
+        assertFalse(formErrors(method, mapOf("aperture_size" to "4")).isEmpty())
+    }
+
 }

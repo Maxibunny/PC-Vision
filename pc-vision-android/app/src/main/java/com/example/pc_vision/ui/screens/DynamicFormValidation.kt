@@ -105,6 +105,17 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
         (value("low_percent") ?: 0.0) >= (value("high_percent") ?: 100.0)) {
         errors.add("FFT: нижняя граница полосы должна быть меньше верхней")
     }
+    if (method.methodId == "harris_corners" && value("aperture_size") !in setOf(3.0, 5.0, 7.0)) {
+        errors.add("Harris: размер Sobel должен быть 3, 5 или 7")
+    }
+    if (method.methodId == "hough_lines" &&
+        (value("canny_low") ?: 0.0) >= (value("canny_high") ?: 255.0)) {
+        errors.add("Хафф: нижний порог Canny должен быть меньше верхнего")
+    }
+    if (method.methodId == "hough_circles" &&
+        (value("min_radius") ?: 0.0) >= (value("max_radius") ?: 500.0)) {
+        errors.add("Хафф: минимальный радиус должен быть меньше максимального")
+    }
     if (method.methodId == "fft_notch_reject") {
         val x = value("frequency_x") ?: 0.0
         val y = value("frequency_y") ?: 0.0

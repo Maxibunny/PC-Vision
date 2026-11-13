@@ -15,6 +15,7 @@ from vision.methods import (
 )
 from vision.methods import geometry, tone_color, color_balance, detail_filters, threshold_morph_edges as s05, segmentation as s06
 from vision.methods import image_analysis as s07_analysis, frequency as s07_fft, alpha_tools as s06_alpha
+from vision.methods import features_s08 as s08
 
 
 @dataclass(frozen=True)
@@ -843,6 +844,106 @@ METHODS = (
         presets=(dict(name_ru="Горизонтальный пик", parameters=dict(frequency_x=35, frequency_y=0)),
                  dict(name_ru="Вертикальный пик", parameters=dict(frequency_x=0, frequency_y=35))),
     ),
+
+    # S08. Local feature and geometry analysis: all measurements in pixels.
+    Method("harris_corners", "Углы Harris", "Угловой отклик Harris с порогом и подавлением близких максимумов.",
+        "Ключевые точки", s08.harris_corners, (
+            integer("max_keypoints", "Максимум точек", 200, 10, 1000, 10, group="Отображение"),
+            integer("block_size", "Окно производных", 3, 2, 7, group="Детектор", unit="px"),
+            integer("aperture_size", "Размер Sobel (нечётный)", 3, 3, 7, 2, group="Детектор", unit="px"),
+            f("k", "Коэффициент Harris k", 0.04, 0.02, 0.10, 0.005, group="Детектор"),
+            f("quality", "Минимальный отклик (доля)", 0.01, 0.001, 0.3, 0.001, group="Отбор"),
+            integer("min_distance", "Минимальная дистанция", 7, 1, 50, group="Отбор", unit="px"),
+        ), result_type="OVERLAY", use_cases=("Структурные углы: платы, документы, геометрические фигуры",),
+        limitations=("Harris не распознаёт объекты; результат зависит от масштаба и порога.",),
+        presets=(dict(name_ru="Точные углы", parameters=dict(quality=0.05, min_distance=10)),
+                 dict(name_ru="Много точек", parameters=dict(quality=0.005, min_distance=3))),
+    ),
+    Method("shi_tomasi_corners", "Углы Shi–Tomasi", "Поиск сильных углов по минимальному собственному значению матрицы градиентов.",
+        "Ключевые точки", s08.shi_tomasi_corners, (
+            integer("max_keypoints", "Максимум углов", 200, 10, 1000, 10),
+            f("quality", "Качество", 0.01, 0.001, 0.3, 0.001),
+            integer("min_distance", "Минимальная дистанция", 7, 1, 50, unit="px"),
+            integer("block_size", "Размер окна", 3, 3, 9, unit="px"),
+        ), result_type="OVERLAY", use_cases=("Поиск точек для трекинга и регистрации изображений",),
+        limitations=("Не сопоставляет кадры сам по себе.",),
+        presets=(dict(name_ru="Отбор надёжных", parameters=dict(quality=0.08, min_distance=10)),),
+    ),
+    Method("fast_features", "FAST: ключевые точки", "Высокоскоростной детектор углов FAST с подавлением немаксимумов.",
+        "Ключевые точки", s08.fast_features, (
+            integer("max_keypoints", "Максимум точек", 350, 10, 1500, 10),
+            integer("threshold", "Порог яркости", 20, 1, 100, unit="ур."),
+            boolean("nonmax", "Подавлять соседние максимумы", True),
+        ), result_type="OVERLAY", use_cases=("Быстрая диагностика углов на текстурных сценах",),
+        limitations=("FAST сам по себе не вычисляет дескрипторы для сопоставления.",),
+        presets=(dict(name_ru="Чувствительно", parameters=dict(threshold=10)),
+                 dict(name_ru="Надёжнее", parameters=dict(threshold=35))),
+    ),
+    Method("orb_features", "ORB: точки и дескрипторы", "Масштабные ключевые точки ORB с бинарными дескрипторами.",
+        "Ключевые точки", s08.orb_features, (
+            integer("max_keypoints", "Максимум точек", 500, 50, 1500, 50),
+            f("scale_factor", "Шаг пирамиды", 1.2, 1.1, 1.8, 0.05),
+            integer("levels", "Уровней пирамиды", 8, 1, 12),
+            integer("fast_threshold", "FAST-порог", 20, 1, 100),
+        ), result_type="OVERLAY", use_cases=("Поиск признаков для последующего сопоставления двух кадров",),
+        limitations=("Количество точек ограничено качеством/текстурой сцены.",),
+        presets=(dict(name_ru="Больше деталей", parameters=dict(max_keypoints=900, fast_threshold=12)),),
+    ),
+    Method("akaze_features", "AKAZE: ключевые точки", "Нелинейное масштабное пространство AKAZE; бинарные дескрипторы M-LDB.",
+        "Ключевые точки", s08.akaze_features, (
+            integer("max_keypoints", "Показать максимум", 400, 50, 1000, 50),
+            f("threshold", "Порог отклика", 0.001, 0.0001, 0.02, 0.0001),
+        ), result_type="OVERLAY", use_cases=("Локальные особенности объектов при смене масштаба",),
+        limitations=("Вычисление медленнее FAST; кадр должен содержать текстуру.",),
+        presets=(dict(name_ru="Детально", parameters=dict(threshold=0.0003)),),
+    ),
+    Method("sift_features", "SIFT: масштабные признаки", "SIFT-ключевые точки и 128-мерные дескрипторы для сопоставления.",
+        "Ключевые точки", s08.sift_features, (
+            integer("max_keypoints", "Максимум точек", 400, 50, 1000, 50),
+            f("contrast_threshold", "Порог контраста", 0.04, 0.005, 0.2, 0.005),
+            f("edge_threshold", "Порог ребра", 10, 2, 30, 1),
+        ), result_type="OVERLAY", use_cases=("Текстурные объекты, исследование устойчивых точек к изменению масштаба",),
+        limitations=("Требуется OpenCV с поддержкой SIFT; детектор не выполняет распознавание объектов.",),
+        presets=(dict(name_ru="Низкий контраст", parameters=dict(contrast_threshold=0.015)),),
+    ),
+    Method("hough_lines", "Хафф: отрезки прямых", "Вероятностный HoughLinesP после Canny; длины и координаты в пикселях.",
+        "Геометрические объекты", s08.hough_lines, (
+            integer("canny_low", "Canny: нижний порог", 70, 0, 254, group="Границы"),
+            integer("canny_high", "Canny: верхний порог", 160, 1, 255, group="Границы"),
+            integer("votes", "Голоса Хаффа", 45, 5, 200, group="Детектор"),
+            integer("min_line_length", "Мин. длина", 35, 2, 500, group="Детектор", unit="px"),
+            integer("max_line_gap", "Макс. разрыв", 10, 0, 100, group="Детектор", unit="px"),
+            integer("max_lines", "Показать отрезков", 80, 1, 300, group="Отображение"),
+        ), result_type="OVERLAY", use_cases=("Поиск прямых кромок, линий разметки и деталей конструкции",),
+        limitations=("Пересечения и разрывы могут давать несколько отрезков для одного объекта.",),
+        presets=(dict(name_ru="Длинные границы", parameters=dict(min_line_length=100, votes=70)),),
+    ),
+    Method("hough_circles", "Хафф: окружности", "Детектор Hough Gradient с радиусом, расстоянием и порогом аккумулятора.",
+        "Геометрические объекты", s08.hough_circles, (
+            integer("min_distance", "Мин. дистанция центров", 25, 5, 150, unit="px"),
+            integer("canny_high", "Canny: верхний порог", 120, 20, 255),
+            integer("accumulator_threshold", "Порог центра", 25, 5, 100),
+            integer("min_radius", "Радиус: минимум", 5, 1, 300, unit="px"),
+            integer("max_radius", "Радиус: максимум", 80, 2, 500, unit="px"),
+            integer("max_circles", "Показать окружностей", 60, 1, 150),
+        ), result_type="OVERLAY", use_cases=("Поиск монет, дисков, отверстий и круглых деталей",),
+        limitations=("Частичные окружности и текстура могут вызвать ложные срабатывания; радиусы даны в px.",),
+        presets=(dict(name_ru="Мелкие круги", parameters=dict(min_radius=3, max_radius=35)),
+                 dict(name_ru="Крупные круги", parameters=dict(min_radius=25, max_radius=150))),
+    ),
+    Method("shape_analysis", "Формы: площади и центры", "Внешние контуры после Otsu, центры масс, площади и приблизительные типы фигур.",
+        "Геометрические объекты", s08.shape_analysis, (
+            boolean("foreground_dark", "Тёмные фигуры на светлом фоне", False),
+            integer("min_area", "Мин. площадь", 80, 1, 100000, group="Фильтр", unit="px²"),
+            f("epsilon_percent", "Упрощение контура", 2, 0.2, 8, 0.2,
+              "Процент от периметра; меняет классификацию фигур.", group="Классификация", unit="%"),
+            integer("max_objects", "Показать объектов", 50, 1, 200, group="Отображение"),
+        ), result_type="OVERLAY", use_cases=("Подсчёт и измерение простых геометрических фигур",),
+        limitations=("Площади измеряются в px²; окружность определяется по круглоте эвристически.",
+                     "Для сложных фотографий нужен отдельный шаг очистки/сегментации."),
+        presets=(dict(name_ru="Чёрные силуэты", parameters=dict(foreground_dark=True, min_area=100)),),
+    ),
+
 )
 
 REGISTRY = {method.method_id: method for method in METHODS}
@@ -908,6 +1009,12 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
         raise InvalidParameters("Размер ядра watershed должен быть нечётным")
     if method_id == "fft_band_pass" and parameters["low_percent"] >= parameters["high_percent"]:
         raise InvalidParameters("FFT: нижняя граница полосы должна быть меньше верхней")
+    if method_id == "harris_corners" and parameters["aperture_size"] not in (3, 5, 7):
+        raise InvalidParameters("Размер Sobel для Harris должен быть 3, 5 или 7")
+    if method_id == "hough_lines" and parameters["canny_low"] >= parameters["canny_high"]:
+        raise InvalidParameters("Нижний порог Canny должен быть меньше верхнего")
+    if method_id == "hough_circles" and parameters["min_radius"] >= parameters["max_radius"]:
+        raise InvalidParameters("Минимальный радиус должен быть меньше максимального")
     if method_id == "fft_notch_reject" and (
             parameters["frequency_x"] ** 2 + parameters["frequency_y"] ** 2 < 25):
         raise InvalidParameters("FFT: центр режекции должен быть дальше 5% от нулевой частоты")

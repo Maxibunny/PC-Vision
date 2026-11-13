@@ -38,10 +38,25 @@ data class ImageAnalysis(
     @SerializedName("dominant_colors") val dominantColors: List<DominantColor> = emptyList()
 )
 
+/** S08: independent summary of detected features, lines or shapes. */
+data class FeatureDetail(
+    val label: String = "",
+    val value: String = ""
+)
+
+data class FeatureMetrics(
+    val kind: String = "",
+    val count: Int = 0,
+    @SerializedName("drawn_count") val drawnCount: Int = 0,
+    val details: List<FeatureDetail> = emptyList(),
+    val units: String = "px"
+)
+
 data class ProcessImageResponse(
     val original: String,
     val processed: String,
     val method: String,
     val metrics: ComponentMetrics? = null,
-    val analysis: ImageAnalysis? = null
+    val analysis: ImageAnalysis? = null,
+    @SerializedName("feature_metrics") val featureMetrics: FeatureMetrics? = null
 )

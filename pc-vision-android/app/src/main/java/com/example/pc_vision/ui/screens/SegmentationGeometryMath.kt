@@ -35,3 +35,17 @@ internal fun imagePointToView(
     return Pair((viewWidth - shownW) / 2f + point.x / 100f * shownW,
                 (viewHeight - shownH) / 2f + point.y / 100f * shownH)
 }
+
+/** FFT output is fftshifted: 50%/50% is zero, each edge is Nyquist.
+ * The frequency Y axis grows downwards, as does the FFT row index.
+ */
+internal fun spectrumPeakToNotch(point: ImagePercentPoint): Pair<Float, Float>? {
+    val fx = ((point.x - 50f) * 2f)
+    val fy = ((point.y - 50f) * 2f)
+    if (!fx.isFinite() || !fy.isFinite()) return null
+    if (kotlin.math.abs(fx) > 90f || kotlin.math.abs(fy) > 90f) return null
+    if (fx * fx + fy * fy < 25f) return null
+    // Prevent non-reproducible long decimal parameters in the dynamic form.
+    return Pair(kotlin.math.round(fx * 10f) / 10f,
+                kotlin.math.round(fy * 10f) / 10f)
+}

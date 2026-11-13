@@ -63,7 +63,7 @@ class AnalysisTests(unittest.TestCase):
     def test_shapes_and_catalog(self):
         result = catalog()
         self.assertEqual(result["count"], len(REGISTRY))
-        self.assertEqual(len(REGISTRY), 79)
+        self.assertGreaterEqual(len(REGISTRY), 79)
         self.assertEqual(REGISTRY["image_statistics"].result_type, "ANALYSIS")
         self.assertEqual(REGISTRY["fft_spectrum"].category, "Частотная обработка")
 

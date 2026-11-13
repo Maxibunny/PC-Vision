@@ -146,9 +146,16 @@ fun DynamicMethodSettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
             }
-            if ("OVERLAY" in method.outputTypes) {
+            if (method.category == "Ключевые точки" || method.category == "Геометрические объекты") {
+                Text("Результат: нанесённые точки, границы или центры. " +
+                     "Количество найденных и показанных элементов будет в карточке результата; " +
+                     "расстояния и площади — только в пикселях.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            if ("OVERLAY" in method.outputTypes && method.category !in setOf("Ключевые точки", "Геометрические объекты")) {
                 Text("Результат: контуры поверх исходной фотографии. " +
-                     "Сначала объекты выделяются порогом яркости, затем рисуется ограниченное число крупнейших областей.",
+                     "Поиск зависит от настроек сегментации и порогов.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

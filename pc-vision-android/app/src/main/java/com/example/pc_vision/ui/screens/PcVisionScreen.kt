@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
+import com.example.pc_vision.network.FeatureMetrics
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 @Composable
@@ -33,6 +34,7 @@ fun PcVisionScreen(
     processedBitmap: Bitmap?,
     componentMetrics: ComponentMetrics? = null,
     imageAnalysis: ImageAnalysis? = null,
+    featureMetrics: FeatureMetrics? = null,
     methodCatalog: List<MethodDto>,
     onProcessDynamicMethod: (String, Map<String, String>) -> Unit,
     isLoading: Boolean,
@@ -503,13 +505,29 @@ fun PcVisionScreen(
                             processedBitmap = processedBitmap,
                             componentMetrics = componentMetrics,
                             imageAnalysis = imageAnalysis,
+                            featureMetrics = featureMetrics,
                             isLoading = isLoading,
                             isSavingResult = isSavingResult,
                             saveResultMessage = saveResultMessage,
                             message = message,
                             onBack = { step = VisionScreenStep.Main },
                             onChangeMethod = { step = VisionScreenStep.Main },
-                            onSave = { onSaveResult() }
+                            onSave = { onSaveResult() },
+                            onSpectrumFrequencySelect = if (dynamicMethod?.methodId == "fft_spectrum") {
+                                { frequencyX, frequencyY ->
+                                    val notch = methodCatalog.firstOrNull { it.methodId == "fft_notch_reject" }
+                                    if (notch != null) {
+                                        val defaults = notch.parameters.associate { it.key to it.defaultText }
+                                        dynamicMethod = notch
+                                        dynamicValues = defaults + mapOf(
+                                            "frequency_x" to frequencyX.toString(),
+                                            "frequency_y" to frequencyY.toString())
+                                        methodDrafts[notch.methodId] = dynamicValues
+                                        selectedMethodTitle = notch.nameRu
+                                        step = VisionScreenStep.DynamicSetup
+                                    }
+                                }
+                            } else null
                         )
                     }
                 }
