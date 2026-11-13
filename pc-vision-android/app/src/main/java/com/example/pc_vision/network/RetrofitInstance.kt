@@ -17,7 +17,7 @@ object RetrofitInstance {
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS) // OCR has a bounded 20 s engine timeout
-        .writeTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS) // Up to 12 source photos in one upload
         .addInterceptor(logging)
         .build()
 

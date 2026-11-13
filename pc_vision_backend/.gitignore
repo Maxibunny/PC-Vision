@@ -8,3 +8,6 @@ db.sqlite3-journal
 media/
 *.log
 .pytest_cache/
+
+# S11: personal photos and queued results must not go into Git
+pcvision_media/

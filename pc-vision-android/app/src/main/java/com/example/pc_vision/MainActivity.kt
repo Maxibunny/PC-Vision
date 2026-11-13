@@ -35,6 +35,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri -> if (uri != null) viewModel.exportBatchZip(uri) }
 
+    private val serverBatchZipPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> if (uri != null) viewModel.exportServerBatchZip(uri) }
+
     private val secondGalleryPicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -81,6 +85,9 @@ class MainActivity : ComponentActivity() {
             val batchImporting by viewModel.isBatchImporting.collectAsState()
             val batchExporting by viewModel.isBatchExporting.collectAsState()
             val batchMessage by viewModel.batchMessage.collectAsState()
+            val serverBatchState by viewModel.serverBatchState.collectAsState()
+            val serverBatchBusy by viewModel.serverBatchBusy.collectAsState()
+            val serverBatchMessage by viewModel.serverBatchMessage.collectAsState()
             val featureMetrics by viewModel.featureMetrics.collectAsState()
             val documentResult by viewModel.documentResult.collectAsState()
             val ocrResult by viewModel.ocrResult.collectAsState()
@@ -115,6 +122,14 @@ class MainActivity : ComponentActivity() {
                 batchImporting = batchImporting,
                 batchExporting = batchExporting,
                 batchMessage = batchMessage,
+                serverBatchState = serverBatchState,
+                serverBatchBusy = serverBatchBusy,
+                serverBatchMessage = serverBatchMessage,
+                onServerBatchSubmit = viewModel::submitServerBatch,
+                onServerBatchRefresh = viewModel::refreshServerBatch,
+                onServerBatchCancel = viewModel::cancelServerBatch,
+                onServerBatchRetry = viewModel::retryServerBatch,
+                onServerBatchExport = { serverBatchZipPicker.launch("PC_Vision_Server_Batch.zip") },
                 onPickBatchGallery = { batchGalleryPicker.launch("image/*") },
                 onPickBatchAsset = viewModel::addBatchAssetImage,
                 onBatchStart = viewModel::startBatch,

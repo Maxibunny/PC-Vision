@@ -20,6 +20,7 @@ import com.example.pc_vision.batch.BatchItem
 import com.example.pc_vision.batch.BatchPlan
 import com.example.pc_vision.batch.BatchStatus
 import com.example.pc_vision.history.SavedPreset
+import com.example.pc_vision.network.ServerBatchDto
 import com.example.pc_vision.network.dto.MethodDto
 
 /** S11 multi-image processing: one request per item, remaining items continue after individual failures. */
@@ -32,6 +33,14 @@ internal fun S11BatchScreen(
     importing: Boolean,
     exporting: Boolean,
     message: String?,
+    server: ServerBatchDto?,
+    serverBusy: Boolean,
+    serverMessage: String?,
+    onServerSubmit: (MethodDto?, Map<String, String>) -> Unit,
+    onServerRefresh: () -> Unit,
+    onServerCancel: () -> Unit,
+    onServerRetry: () -> Unit,
+    onServerExport: () -> Unit,
     onBack: () -> Unit,
     onGallery: () -> Unit,
     onAsset: () -> Unit,
@@ -59,7 +68,7 @@ internal fun S11BatchScreen(
     val validSize = !resized || (targetWidth != null && targetHeight != null &&
         targetWidth in 1..4096 && targetHeight in 1..4096 &&
         targetWidth.toLong() * targetHeight.toLong() <= 12_000_000L)
-    val disabled = running || importing || exporting
+    val disabled = running || importing || exporting || serverBusy
     val done = batch.count { BatchPlan.isFinished(it.status) }
     val saved = batch.count { it.status == BatchStatus.SAVED }
     val canRetry = batch.any { BatchPlan.pendingForRetry(it.status) }
@@ -152,6 +161,52 @@ internal fun S11BatchScreen(
                     enabled = !disabled && selected != null && batch.any { it.status == BatchStatus.QUEUED } && validSize) {
                     Text("Обработать ожидающие фото")
                 }
+                HorizontalDivider()
+                Text("Серверная очередь · сохраняется после перезапуска",
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Для выполнения откройте на компьютере 03_START_BATCH_WORKER.cmd. " +
+                    "Фотографии останутся на Django-сервере; последний номер задания сохраняется в приложении.",
+                    style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Button(onClick = { onServerSubmit(selected, config) },
+                    enabled = !disabled && selected != null && batch.isNotEmpty() && validSize,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (serverBusy) "Отправка..." else "Передать выбранные фото на сервер")
+                }
+                if (server != null) {
+                    Text("Задание: ${server.id.take(8)} · ${server.status}",
+                        style = MaterialTheme.typography.bodyMedium)
+                    LinearProgressIndicator(progress = {
+                        if (server.total == 0) 0f else server.finished.toFloat() / server.total
+                    }, modifier = Modifier.fillMaxWidth())
+                    Text("${server.finished}/${server.total}; готово: ${server.saved}; ошибок: ${server.failed}",
+                        style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    server.items.forEach { item ->
+                        Text("${item.index}. ${item.name.take(36)} — ${item.status}" +
+                            (item.error?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (item.status == "failed") MaterialTheme.colorScheme.error else TextSecondary)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onServerRefresh, enabled = !serverBusy,
+                        modifier = Modifier.weight(1f)) { Text("Обновить") }
+                    OutlinedButton(onClick = onServerCancel,
+                        enabled = !serverBusy && (server?.status == "queued" || server?.status == "running"),
+                        modifier = Modifier.weight(1f)) { Text("Отменить") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onServerRetry,
+                        enabled = !serverBusy && server != null && server.failed + server.cancelled > 0 &&
+                            server.status != "running",
+                        modifier = Modifier.weight(1f)) { Text("Повторить ошибки") }
+                    OutlinedButton(onClick = onServerExport,
+                        enabled = !serverBusy && server != null && server.saved > 0,
+                        modifier = Modifier.weight(1f)) { Text("Скачать ZIP") }
+                }
+                if (!serverMessage.isNullOrBlank()) Text(serverMessage,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                HorizontalDivider()
+                Text("Локальная очередь · только на телефоне", style = MaterialTheme.typography.titleMedium)
                 if (running) {
                     OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                         Text("Остановить очередь")

@@ -45,6 +45,8 @@ import com.example.pc_vision.history.HistoryNavigation
 import java.util.UUID
 import com.example.pc_vision.batch.BatchCoordinator
 import com.example.pc_vision.batch.BatchItem
+import com.example.pc_vision.batch.ServerBatchCoordinator
+import com.example.pc_vision.network.ServerBatchDto
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -85,6 +87,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         batchController.run(method, parameters)
     fun retryBatch(method: MethodDto?) = batchController.retry(method)
     fun exportBatchZip(destination: Uri) = batchController.exportZip(destination)
+
+    // S11 durable queue persists on Django; last UUID survives Android restarts.
+    private val serverBatch = ServerBatchCoordinator(application, viewModelScope)
+    val serverBatchState: StateFlow<ServerBatchDto?> = serverBatch.state
+    val serverBatchBusy: StateFlow<Boolean> = serverBatch.busy
+    val serverBatchMessage: StateFlow<String?> = serverBatch.message
+    fun submitServerBatch(method: MethodDto?, params: Map<String, String>) {
+        if (batchController.running.value || batchController.importing.value) return
+        serverBatch.submit(batchController.items.value, method, params)
+    }
+    fun refreshServerBatch() = serverBatch.refresh()
+    fun cancelServerBatch() = serverBatch.cancel()
+    fun retryServerBatch() = serverBatch.retry()
+    fun exportServerBatchZip(uri: Uri) = serverBatch.exportZip(uri)
 
     private val _selectedImageUri = MutableStateFlow<Uri?>(null)
     val selectedImageUri: StateFlow<Uri?> = _selectedImageUri

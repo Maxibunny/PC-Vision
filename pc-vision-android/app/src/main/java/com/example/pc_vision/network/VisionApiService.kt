@@ -9,8 +9,32 @@ import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.Part
+import retrofit2.http.Path
+import retrofit2.http.Streaming
 
 interface VisionApiService {
+
+    @Multipart
+    @POST("api/batches/")
+    suspend fun createServerBatch(
+        @Part images: List<MultipartBody.Part>,
+        @Part("method") method: RequestBody,
+        @Part("parameters") parameters: RequestBody
+    ): ServerBatchDto
+
+    @GET("api/batches/{id}/")
+    suspend fun serverBatch(@Path("id") id: String): ServerBatchDto
+
+    @POST("api/batches/{id}/cancel/")
+    suspend fun cancelServerBatch(@Path("id") id: String): ServerBatchDto
+
+    @POST("api/batches/{id}/retry/")
+    suspend fun retryServerBatch(@Path("id") id: String): ServerBatchDto
+
+    @Streaming
+    @GET("api/batches/{id}/download/")
+    suspend fun downloadServerBatch(@Path("id") id: String): ResponseBody
+
 
     @GET("api/health/")
     suspend fun health(): ResponseBody

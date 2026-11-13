@@ -1,7 +1,13 @@
 from django.urls import path
 from .views import health, methods_catalog, process_image
+from . import batch_views
 
 urlpatterns = [
+    path("batches/", batch_views.create),
+    path("batches/<uuid:job_id>/", batch_views.detail),
+    path("batches/<uuid:job_id>/cancel/", batch_views.cancel),
+    path("batches/<uuid:job_id>/retry/", batch_views.retry),
+    path("batches/<uuid:job_id>/download/", batch_views.download),
     path("health/", health),
     path("methods/", methods_catalog),
     path("process-image/", process_image),

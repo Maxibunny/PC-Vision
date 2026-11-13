@@ -29,6 +29,7 @@ import com.example.pc_vision.network.ComparisonMetrics
 import com.example.pc_vision.history.HistoryVersion
 import com.example.pc_vision.history.SavedPreset
 import com.example.pc_vision.batch.BatchItem
+import com.example.pc_vision.network.ServerBatchDto
 import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.OcrResult
@@ -58,6 +59,14 @@ fun PcVisionScreen(
     batchImporting: Boolean = false,
     batchExporting: Boolean = false,
     batchMessage: String? = null,
+    serverBatchState: ServerBatchDto? = null,
+    serverBatchBusy: Boolean = false,
+    serverBatchMessage: String? = null,
+    onServerBatchSubmit: (MethodDto?, Map<String, String>) -> Unit = { _, _ -> },
+    onServerBatchRefresh: () -> Unit = {},
+    onServerBatchCancel: () -> Unit = {},
+    onServerBatchRetry: () -> Unit = {},
+    onServerBatchExport: () -> Unit = {},
     onPickBatchGallery: () -> Unit = {},
     onPickBatchAsset: (String) -> Unit = {},
     onBatchStart: (MethodDto?, Map<String, String>) -> Unit = { _, _ -> },
@@ -594,6 +603,14 @@ fun PcVisionScreen(
                             importing = batchImporting,
                             exporting = batchExporting,
                             message = batchMessage,
+                            server = serverBatchState,
+                            serverBusy = serverBatchBusy,
+                            serverMessage = serverBatchMessage,
+                            onServerSubmit = onServerBatchSubmit,
+                            onServerRefresh = onServerBatchRefresh,
+                            onServerCancel = onServerBatchCancel,
+                            onServerRetry = onServerBatchRetry,
+                            onServerExport = onServerBatchExport,
                             onBack = { step = VisionScreenStep.Main },
                             onGallery = onPickBatchGallery,
                             onAsset = { assetPickerTarget = AssetPickerTarget.BATCH },

@@ -44,3 +44,6 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 15 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
 # Локальный кеш не требует Redis для простого запуска Windows.
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# S11: source and output files are private; never register MEDIA_ROOT as a public URL.
+MEDIA_ROOT = Path(os.getenv("PCVISION_MEDIA_ROOT", str(BASE_DIR / "pcvision_media"))).resolve()
