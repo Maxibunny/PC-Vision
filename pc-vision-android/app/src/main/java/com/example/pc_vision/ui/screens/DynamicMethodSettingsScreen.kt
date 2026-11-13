@@ -59,6 +59,23 @@ fun DynamicMethodSettingsScreen(
     val missingPair = requiresPair && secondImageUri == null
     var pickingNeutral by remember(method.methodId) { mutableStateOf(false) }
     var pickingGeometry by remember(method.methodId) { mutableStateOf(false) }
+    var pickingDocumentCorners by remember(method.methodId) { mutableStateOf(false) }
+    val documentCorners = method.methodId in setOf("document_perspective", "document_scan")
+    if (pickingDocumentCorners && originalBitmap != null && documentCorners) {
+        DocumentCornerPickerDialog(
+            bitmap = originalBitmap,
+            onDismiss = { pickingDocumentCorners = false },
+            onPick = { points ->
+                val keys = listOf("tl_x", "tl_y", "tr_x", "tr_y", "br_x", "br_y", "bl_x", "bl_y")
+                val coords = points.flatMap { listOf(it.x, it.y) }
+                keys.zip(coords).forEach { (key, v) ->
+                    onChange(key, String.format(Locale.US, "%.2f", v))
+                }
+                onChange("corner_mode", "manual")
+                pickingDocumentCorners = false
+            }
+        )
+    }
     val needsPoint = method.methodId == "region_growing"
     val needsRectangle = method.methodId == "grabcut_foreground"
     if (pickingGeometry && originalBitmap != null && (needsPoint || needsRectangle)) {
@@ -126,6 +143,21 @@ fun DynamicMethodSettingsScreen(
                      style = MaterialTheme.typography.bodySmall,
                      color = MaterialTheme.colorScheme.primary)
             }
+            if (documentCorners && originalBitmap != null) {
+                OutlinedButton(onClick = { pickingDocumentCorners = true }, enabled = !loading,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text("Указать четыре угла листа на фото")
+                }
+                Text("Порядок: верхний левый → верхний правый → нижний правый → нижний левый. " +
+                    "Координаты записываются в процентах от исходного файла.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (method.methodId == "ocr_extract_text") {
+                Text("Для OCR на компьютере должен быть установлен Tesseract с выбранным языком. " +
+                    "После обработки распознанный текст можно скопировать на экране результата.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
             if ((needsPoint || needsRectangle) && originalBitmap != null) {
                 OutlinedButton(onClick = { pickingGeometry = true }, enabled = !loading,
                     modifier = Modifier.fillMaxWidth()) {
@@ -182,7 +214,7 @@ fun DynamicMethodSettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
             }
-            if ("OVERLAY" in method.outputTypes && method.category !in setOf("Ключевые точки", "Геометрические объекты")) {
+            if ("OVERLAY" in method.outputTypes && method.category !in setOf("Ключевые точки", "Геометрические объекты", "Документы и сканы")) {
                 Text("Результат: контуры поверх исходной фотографии. " +
                      "Поиск зависит от настроек сегментации и порогов.",
                     style = MaterialTheme.typography.bodySmall,
@@ -224,7 +256,12 @@ fun DynamicMethodSettingsScreen(
                     method.parameters.forEach { onChange(it.key, it.defaultText) }
                 }, enabled = !loading) { Text("Сбросить всё") }
             }
-            grouped.forEach { (group, parameters) ->
+            grouped.filterKeys { group ->
+                !(documentCorners && group == "Углы листа" &&
+                  (values["corner_mode"] ?: "auto") != "manual") &&
+                !(method.methodId == "document_scan" && group == "Чёрно-белый режим" &&
+                  (values["color_mode"] ?: "bw") != "bw")
+            }.forEach { (group, parameters) ->
                 Text(group, style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary)
                 parameters.forEach { param ->

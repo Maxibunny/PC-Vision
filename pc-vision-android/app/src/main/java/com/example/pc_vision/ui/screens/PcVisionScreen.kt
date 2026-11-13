@@ -26,6 +26,8 @@ import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.FeatureMetrics
+import com.example.pc_vision.network.DocumentResult
+import com.example.pc_vision.network.OcrResult
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 private enum class AssetPickerTarget { PHOTO_A, PHOTO_B }
@@ -41,6 +43,8 @@ fun PcVisionScreen(
     componentMetrics: ComponentMetrics? = null,
     imageAnalysis: ImageAnalysis? = null,
     featureMetrics: FeatureMetrics? = null,
+    documentResult: DocumentResult? = null,
+    ocrResult: OcrResult? = null,
     methodCatalog: List<MethodDto>,
     onProcessDynamicMethod: (String, Map<String, String>) -> Unit,
     isLoading: Boolean,
@@ -530,6 +534,25 @@ fun PcVisionScreen(
                             componentMetrics = componentMetrics,
                             imageAnalysis = imageAnalysis,
                             featureMetrics = featureMetrics,
+                            documentResult = documentResult,
+                            ocrResult = ocrResult,
+                            onDocumentCornersUse = if (dynamicMethod?.methodId == "document_borders" &&
+                                documentResult?.cornersPercent?.size == 4) {
+                                { corners ->
+                                    val scan = methodCatalog.firstOrNull { it.methodId == "document_scan" }
+                                    if (scan != null) {
+                                        val names = listOf("tl_x", "tl_y", "tr_x", "tr_y", "br_x", "br_y", "bl_x", "bl_y")
+                                        val coords = corners.flatMap { listOf(it.x, it.y) }
+                                        val defaults = scan.parameters.associate { it.key to it.defaultText }
+                                        dynamicMethod = scan
+                                        dynamicValues = defaults + names.zip(coords.map { "%.2f".format(java.util.Locale.US, it) }).toMap() +
+                                            ("corner_mode" to "manual")
+                                        methodDrafts[scan.methodId] = dynamicValues
+                                        selectedMethodTitle = scan.nameRu
+                                        step = VisionScreenStep.DynamicSetup
+                                    }
+                                }
+                            } else null,
                             isLoading = isLoading,
                             isSavingResult = isSavingResult,
                             saveResultMessage = saveResultMessage,

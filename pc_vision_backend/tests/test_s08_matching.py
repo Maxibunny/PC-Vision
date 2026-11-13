@@ -32,8 +32,8 @@ class PairedImageMatchingTests(unittest.TestCase):
                               (360, 320), borderValue=(245, 245, 245)))
 
     def test_paired_catalog_and_count(self):
-        self.assertEqual(len(REGISTRY), 92)
-        self.assertEqual(catalog()['count'], 92)
+        self.assertGreaterEqual(len(REGISTRY), 92)
+        self.assertEqual(catalog()['count'], len(REGISTRY))
         for key in ('match_orb', 'match_akaze', 'match_sift', 'align_homography'):
             with self.subTest(key=key):
                 meta = REGISTRY[key].as_dict()

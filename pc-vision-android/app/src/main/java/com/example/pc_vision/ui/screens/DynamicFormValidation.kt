@@ -123,5 +123,17 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
             errors.add("FFT: частоту нужно выбрать дальше 5% от центра спектра")
         }
     }
+    if (method.methodId in setOf("document_binarization", "document_scan")) {
+        val key = if (method.methodId == "document_scan") "threshold_block" else "block_size"
+        val n = value(key)
+        if (n != null && n % 2.0 != 1.0) errors.add("Документ: окно порога должно быть нечётным")
+    }
+    if (method.methodId in setOf("document_perspective", "document_scan") && raw("corner_mode") == "manual") {
+        val keys = listOf("tl_x", "tl_y", "tr_x", "tr_y", "br_x", "br_y", "bl_x", "bl_y")
+        val coords = keys.map { value(it) }
+        if (coords.any { it == null } || !validDocumentCornerPolygon(coords.filterNotNull().map { it.toFloat() })) {
+            errors.add("Углы листа: выберите четыре точки по часовой стрелке без пересечений")
+        }
+    }
     return errors.distinct()
 }

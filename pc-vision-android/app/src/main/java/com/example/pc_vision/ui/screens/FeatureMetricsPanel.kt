@@ -31,6 +31,9 @@ internal fun FeatureMetricsPanel(data: FeatureMetrics) {
         "shapes" -> "Геометрические фигуры"
         "matches" -> "Совпадения двух изображений"
         "alignment" -> "Гомография: выравнивание"
+        "document" -> "Контур документа"
+        "text_regions" -> "Кандидаты текстовых блоков"
+        "ocr" -> "OCR: распознанные слова"
         else -> "Найденные элементы"
     }
     Card(modifier = Modifier.fillMaxWidth()) {

@@ -17,6 +17,7 @@ from vision.methods import geometry, tone_color, color_balance, detail_filters, 
 from vision.methods import image_analysis as s07_analysis, frequency as s07_fft, alpha_tools as s06_alpha
 from vision.methods import features_s08 as s08
 from vision.methods import image_matching as s08_match
+from vision.methods import documents_s09 as doc09, ocr_s09 as ocr09
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,25 @@ def select(key, name, default, choices, description="", group="Основные 
 def string(key, name, default, description=""):
     return Parameter(key, name, "string", default, description)
 
+
+# S09: corner percentages match the 4-point photo picker (TL, TR, BR, BL).
+DOC_CORNERS = tuple(
+    f(key, label, default, 0, 100, 0.5,
+      "Проценты от исходника; порядок углов TL→TR→BR→BL.", group="Углы листа", unit="%")
+    for key, label, default in (
+        ("tl_x", "Верхний левый X", 5), ("tl_y", "Верхний левый Y", 5),
+        ("tr_x", "Верхний правый X", 95), ("tr_y", "Верхний правый Y", 5),
+        ("br_x", "Нижний правый X", 95), ("br_y", "Нижний правый Y", 95),
+        ("bl_x", "Нижний левый X", 5), ("bl_y", "Нижний левый Y", 95)))
+DOC_BOUNDARY = (
+    select("corner_mode", "Выбор углов", "auto", ("auto", "manual"),
+           "Авто: поиск контура. Вручную: четыре точки на исходном фото.", group="Геометрия"),
+    f("min_area_percent", "Минимальная площадь листа", 15, 5, 85, 1,
+      "Отсекает небольшие четырёхугольники при автоматическом поиске.", group="Геометрия", unit="%"),
+) + DOC_CORNERS + (
+    integer("max_side", "Макс. сторона результата", 1800, 400, 2400, 100,
+            "Не увеличивает исходное разрешение; уменьшает большие сканы.", group="Экспорт", unit="px"),
+)
 
 METHODS = (
     Method("flip_horizontal", "Отразить горизонтально", "Зеркальное отражение слева направо", "Отражения", flip_horizontal.apply),
@@ -1008,6 +1028,73 @@ METHODS = (
                  dict(name_ru="Карта разницы", parameters=dict(mode="difference"))),
     ),
 
+    # S09: documents and OCR. Same generic multipart endpoint; OCR also returns text metadata.
+    Method("document_borders", "Найти границы листа", "Четыре угла найденного документа наносятся на исходную фотографию.",
+           "Документы и сканы", doc09.document_borders, (
+               f("min_area_percent", "Минимальная площадь", 15, 5, 85, 1, group="Контур", unit="%"),
+           ), result_type="OVERLAY", use_cases=("Проверка автоматического обнаружения границ бумаги",),
+           limitations=("Для слабоконтрастных и перекрытых листов используйте ручной выбор углов.",)),
+    Method("document_perspective", "Исправить перспективу листа", "Развёртка листа по четырём углам в прямоугольник.",
+           "Документы и сканы", doc09.perspective_document, DOC_BOUNDARY,
+           use_cases=("Фото документа, сделанное под углом",),
+           limitations=("Не исправляет изгиб книжных страниц. При ошибочном контуре переключитесь на ручные углы.",)),
+    Method("document_deskew", "Выровнять наклон текста", "Оценивает наклон протяжённых строк и поворачивает изображение.",
+           "Документы и сканы", doc09.deskew_document, (
+               f("max_angle", "Максимальный наклон", 12, 1, 25, 1, group="Выравнивание", unit="°"),
+           ), use_cases=("Листы с небольшим поворотом текста",),
+           limitations=("Если достоверных линий не найдено, изображение остаётся без поворота.",)),
+    Method("document_shadows", "Убрать тени и фон листа", "Компенсация неравномерного освещения в пространстве LAB.",
+           "Документы и сканы", doc09.shadow_clean, (
+               f("strength", "Сила компенсации", 0.85, 0, 1, 0.05, group="Освещение"),
+               integer("blur_radius", "Масштаб тени (σ)", 41, 8, 100, 2,
+                       "Пространственный масштаб изменения освещённости.", group="Освещение", unit="px"),
+           ), limitations=("Может осветлить фон и уменьшить контраст светлых чернил; не восстанавливает засвеченный текст.",)),
+    Method("document_binarization", "Бинаризация документа", "Печать чёрным на белом: Otsu либо локальный порог.",
+           "Документы и сканы", doc09.document_threshold, (
+               select("mode", "Алгоритм", "adaptive_gaussian", ("adaptive_gaussian", "adaptive_mean", "otsu"), group="Порог"),
+               integer("block_size", "Локальное окно (нечётное)", 31, 3, 101, 2, group="Порог", unit="px"),
+               f("c", "Смещение порога C", 12, -30, 30, 1, group="Порог"),
+               boolean("invert", "Инвертировать результат"),
+           ), result_type="MASK", use_cases=("Подготовка чёрно-белого скана и текста",),
+           limitations=("Слишком высокий C может стереть тонкие чернила; Otsu хуже при неравномерном фоне.",)),
+    Method("document_text_enhance", "Усилить читаемость текста", "Подавление цветового шума и ограниченное повышение резкости.",
+           "Документы и сканы", doc09.enhance_text, (
+               f("sharpen", "Усиление резкости", 1, 0, 2, 0.1, group="Текст"),
+               f("denoise", "Подавление шума", 2, 0, 10, 0.5, group="Текст"),
+           ), limitations=("Чрезмерное повышение резкости создаёт ореолы; расплывчатые буквы не восстанавливаются.",)),
+    Method("document_text_regions", "Области вероятного текста", "Эвристическое выделение прямоугольных блоков; это не распознавание букв.",
+           "Документы и сканы", doc09.text_regions, (
+               integer("min_area", "Мин. площадь блока", 80, 20, 5000, 10, group="Фильтр областей", unit="px²"),
+               integer("max_regions", "Макс. блоков", 60, 1, 150, 1, group="Фильтр областей"),
+               select("mode", "Вид результата", "overlay", ("overlay", "mask"), group="Результат"),
+           ), result_type="OVERLAY", limitations=("Блоки являются кандидатами, а не доказанными текстовыми регионами.",)),
+    Method("document_scan", "Скан документа (полный цикл)",
+           "Поиск/выбор углов → перспектива → компенсация теней → цветной, серый либо бинарный скан.",
+           "Документы и сканы", doc09.document_scan, DOC_BOUNDARY + (
+               select("color_mode", "Режим скана", "bw", ("bw", "gray", "color"), group="Преобразование"),
+               boolean("deskew_after_warp", "Уточнить наклон после развёртки", True, group="Преобразование"),
+               f("shadow_strength", "Компенсация теней", 0.8, 0, 1, 0.05, group="Преобразование"),
+               integer("threshold_block", "Окно порога (нечётное)", 31, 3, 101, 2, group="Чёрно-белый режим", unit="px"),
+               f("threshold_c", "Смещение порога", 12, -30, 30, 1, group="Чёрно-белый режим"),
+           ), result_type="SCAN", use_cases=("Фото бумажного листа → скан с исправленной перспективой",),
+           limitations=("Автоматический контур может не сработать на сложном фоне. Ручной режим позволяет указать 4 угла.",),
+           presets=(dict(name_ru="Бумажный документ", parameters={"color_mode": "bw", "shadow_strength": 0.8}),
+                    dict(name_ru="Цветные документы", parameters={"color_mode": "color", "shadow_strength": 0.4}),
+                    dict(name_ru="Серый скан", parameters={"color_mode": "gray", "shadow_strength": 0.7}))),
+    Method("ocr_extract_text", "OCR: распознать текст", "Tesseract OCR: текст, уверенность и рамки слов; можно скопировать результат.",
+           "Распознавание текста OCR", ocr09.ocr_document, (
+               select("language", "Язык", "eng", ("eng", "rus", "rus+eng"),
+                      "Необходимы соответствующие языковые пакеты Tesseract.", group="Распознавание"),
+               integer("page_mode", "Макет страницы PSM", 6, 3, 11, 1,
+                       "3 — автоматическая страница, 6 — один блок, 11 — разрозненные слова.", group="Распознавание"),
+               f("confidence_threshold", "Мин. уверенность", 40, 0, 95, 5,
+                 "Отбрасывает слова ниже порога. Не является гарантией правильности.", group="Распознавание", unit="%"),
+               select("preprocess", "Подготовка", "adaptive", ("adaptive", "otsu", "gray"), group="Предобработка"),
+               boolean("show_boxes", "Рамки распознанных слов", True, group="Результат"),
+           ), result_type="OCR", use_cases=("Извлечение текста из сканов и снимков печатных документов",),
+           limitations=("Для Windows отдельно устанавливается Tesseract OCR и языковые traineddata.",
+                        "OCR не гарантирует точности на рукописном, мелком или размытом тексте.",)),
+
 )
 
 REGISTRY = {method.method_id: method for method in METHODS}
@@ -1102,6 +1189,18 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
     if method_id == "auto_white_balance":
         if parameters["min_luma"] >= parameters["max_luma"]:
             raise InvalidParameters("Минимальная яркость нейтрального участка должна быть меньше максимальной")
+    if method_id in ("document_binarization", "document_scan"):
+        k = "block_size" if method_id == "document_binarization" else "threshold_block"
+        if parameters[k] % 2 != 1:
+            raise InvalidParameters(f"{k}: требуется нечётное окно")
+    if method_id in ("document_perspective", "document_scan") and parameters["corner_mode"] == "manual":
+        # Geometry validation also happens in document pipeline, here fail early.
+        import numpy as np
+        from vision.methods.documents_s09 import _valid_quad
+        pts = np.float32([[parameters[x], parameters[y]] for x, y in
+            (("tl_x", "tl_y"), ("tr_x", "tr_y"), ("br_x", "br_y"), ("bl_x", "bl_y"))])
+        if not _valid_quad(pts, 101, 101, 0.002):
+            raise InvalidParameters("Четыре ручных угла должны образовывать выпуклый четырёхугольник")
     if method_id == "resize":
         if parameters["width"] * parameters["height"] > 12_000_000:
             raise InvalidParameters("Новый размер превышает 12 млн пикселей")

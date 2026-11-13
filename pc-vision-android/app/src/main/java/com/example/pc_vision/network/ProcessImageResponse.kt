@@ -52,11 +52,31 @@ data class FeatureMetrics(
     val units: String = "px"
 )
 
+/** S09: detected paper corners, normalized to source image dimensions. */
+data class DocumentCorner(val x: Float = 0f, val y: Float = 0f)
+
+data class DocumentResult(
+    @SerializedName("corners_percent") val cornersPercent: List<DocumentCorner> = emptyList(),
+    @SerializedName("coverage_percent") val coveragePercent: Double = 0.0,
+    @SerializedName("deskew_correction_degrees") val deskewCorrectionDegrees: Double? = null
+)
+
+/** OCR text is data, not a command; display as plain text only. */
+data class OcrResult(
+    val text: String = "",
+    val language: String = "eng",
+    @SerializedName("word_count") val wordCount: Int = 0,
+    @SerializedName("mean_confidence") val meanConfidence: Double = 0.0,
+    @SerializedName("boxes_shown") val boxesShown: Int = 0
+)
+
 data class ProcessImageResponse(
     val original: String,
     val processed: String,
     val method: String,
     val metrics: ComponentMetrics? = null,
     val analysis: ImageAnalysis? = null,
+    val document: DocumentResult? = null,
+    val ocr: OcrResult? = null,
     @SerializedName("feature_metrics") val featureMetrics: FeatureMetrics? = null
 )

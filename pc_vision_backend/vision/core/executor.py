@@ -52,6 +52,8 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None,
                      "hough_circles", "shape_analysis"):
         pixel_limits[method_id] = 2_000_000 if method_id in (
             "akaze_features", "sift_features", "hough_circles") else 4_000_000
+    if method_id.startswith("document_") or method_id == "ocr_extract_text":
+        pixel_limits[method_id] = 3_000_000 if method_id == "ocr_extract_text" else 4_000_000
     maximum = pixel_limits.get(method_id)
     if maximum is not None and image.width * image.height > maximum:
         raise InvalidParameters(f"Метод {method_id}: ограничение {maximum:,} пикселей; уменьшите изображение")

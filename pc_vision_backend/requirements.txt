@@ -6,3 +6,5 @@ pydantic>=2.8,<3
 # OpenCV core operations for Gaussian / median / bilateral / NLM S04.
 # Single headless variant: do not install opencv-python alongside it.
 opencv-python-headless>=4.13,<5
+# Tesseract executable and language traineddata are installed separately.
+pytesseract>=0.3.13,<1

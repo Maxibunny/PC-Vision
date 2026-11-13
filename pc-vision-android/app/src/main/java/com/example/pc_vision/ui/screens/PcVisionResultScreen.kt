@@ -3,6 +3,8 @@ package com.example.pc_vision.ui.screens
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,9 @@ import kotlin.math.abs
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.FeatureMetrics
+import com.example.pc_vision.network.DocumentResult
+import com.example.pc_vision.network.DocumentCorner
+import com.example.pc_vision.network.OcrResult
 
 /** Просмотр оригинала/результата, жесты и экспорт. */
 @Composable
@@ -45,6 +50,9 @@ internal fun ResultDesignScreen(
     componentMetrics: ComponentMetrics? = null,
     imageAnalysis: ImageAnalysis? = null,
     featureMetrics: FeatureMetrics? = null,
+    documentResult: DocumentResult? = null,
+    ocrResult: OcrResult? = null,
+    onDocumentCornersUse: ((List<DocumentCorner>) -> Unit)? = null,
     isLoading: Boolean,
     isSavingResult: Boolean,
     saveResultMessage: String?,
@@ -218,20 +226,37 @@ internal fun ResultDesignScreen(
                  style = MaterialTheme.typography.bodySmall)
         }
 
-        featureMetrics?.let { FeatureMetricsPanel(it) }
-
-        componentMetrics?.let { stats ->
-            Text(
-                text = "Найдено объектов: ${stats.count} · показано: ${stats.shownCount}\n" +
-                    "Суммарная площадь: ${stats.totalAreaPx} px² · крупнейший: ${stats.largestAreaPx} px²\n" +
-                    "Измерения по пикселям; без калибровки это не см².",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth()
-            )
+        // Statistics and OCR can be long; keep the image and action bar reachable
+        // on small screens rather than letting cards consume all vertical space.
+        if (documentResult != null || ocrResult != null || featureMetrics != null ||
+            componentMetrics != null || imageAnalysis != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+            documentResult?.let { doc ->
+                DocumentResultPanel(doc, onDocumentCornersUse)
+            }
+            ocrResult?.let { ocr ->
+                OcrResultPanel(ocr)
+            }
+            featureMetrics?.let { FeatureMetricsPanel(it) }
+    
+            componentMetrics?.let { stats ->
+                Text(
+                    text = "Найдено объектов: ${stats.count} · показано: ${stats.shownCount}\n" +
+                        "Суммарная площадь: ${stats.totalAreaPx} px² · крупнейший: ${stats.largestAreaPx} px²\n" +
+                        "Измерения по пикселям; без калибровки это не см².",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+    
+            imageAnalysis?.let { ImageAnalyticsPanel(it) }
+            }
         }
-
-        imageAnalysis?.let { ImageAnalyticsPanel(it) }
 
         AnimatedVisibility(visible = !saveResultMessage.isNullOrBlank() || message.isNotBlank() || isSavingResult) {
             StatusCard(

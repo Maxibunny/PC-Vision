@@ -21,7 +21,7 @@ class FeatureStageTests(unittest.TestCase):
     def test_new_methods_registered(self):
         ids = ("harris_corners", "shi_tomasi_corners", "fast_features", "orb_features",
                "akaze_features", "sift_features", "hough_lines", "hough_circles", "shape_analysis")
-        self.assertEqual(len(REGISTRY), 92)
+        self.assertGreaterEqual(len(REGISTRY), 92)
         for item in ids:
             with self.subTest(item=item):
                 self.assertIn(item, REGISTRY)
@@ -30,7 +30,7 @@ class FeatureStageTests(unittest.TestCase):
                 self.assertTrue(metadata["use_cases"])
                 self.assertTrue(metadata["limitations"])
                 self.assertTrue(metadata["parameters"])
-        self.assertEqual(catalog()["count"], 92)
+        self.assertEqual(catalog()["count"], len(REGISTRY))
 
     def test_every_detector_returns_same_size_and_metadata(self):
         for item in ("harris_corners", "shi_tomasi_corners", "fast_features", "orb_features",

@@ -22,7 +22,7 @@ if errorlevel 1 (
     goto :failed_in_backend
 )
 echo [PC Vision] Checking required packages...
-"%VENV_PY%" -c "import django, corsheaders, PIL, numpy, pydantic, cv2" >nul 2>&1
+"%VENV_PY%" -c "import django, corsheaders, PIL, numpy, pydantic, cv2, pytesseract" >nul 2>&1
 if errorlevel 1 (
     echo [PC Vision] Installing dependencies from requirements.txt into .venv ...
     "%VENV_PY%" -m pip install -r requirements.txt
@@ -31,7 +31,7 @@ if errorlevel 1 (
         goto :failed_in_backend
     )
 )
-"%VENV_PY%" -c "import django, corsheaders, PIL, numpy, pydantic, cv2" >nul 2>&1
+"%VENV_PY%" -c "import django, corsheaders, PIL, numpy, pydantic, cv2, pytesseract" >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] One or more required Python packages are still unavailable.
     goto :failed_in_backend

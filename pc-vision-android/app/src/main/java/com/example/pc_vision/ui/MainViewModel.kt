@@ -13,6 +13,8 @@ import com.example.pc_vision.network.RetrofitInstance
 import com.example.pc_vision.network.ComponentMetrics
 import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.FeatureMetrics
+import com.example.pc_vision.network.DocumentResult
+import com.example.pc_vision.network.OcrResult
 import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.utils.ImageSaver
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +64,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _imageAnalysis = MutableStateFlow<ImageAnalysis?>(null)
     val imageAnalysis: StateFlow<ImageAnalysis?> = _imageAnalysis
+
+    private val _documentResult = MutableStateFlow<DocumentResult?>(null)
+    val documentResult: StateFlow<DocumentResult?> = _documentResult
+    private val _ocrResult = MutableStateFlow<OcrResult?>(null)
+    val ocrResult: StateFlow<OcrResult?> = _ocrResult
 
     private var processingJob: Job? = null
     val processedBase64: StateFlow<String?> = _processedBase64
@@ -148,6 +155,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _documentResult.value = null
+                _ocrResult.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
                 _message.value = "Фото A из галереи выбрано"
@@ -208,6 +217,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _documentResult.value = null
+                _ocrResult.value = null
                 _saveResultMessage.value = null
                 _message.value = "Фото B: $source"
             } catch (error: CancellationException) {
@@ -238,6 +249,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _componentMetrics.value = null
         _featureMetrics.value = null
         _imageAnalysis.value = null
+        _documentResult.value = null
+        _ocrResult.value = null
         _saveResultMessage.value = null
         _message.value = "Фотография B убрана"
     }
@@ -252,6 +265,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _documentResult.value = null
+                _ocrResult.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
                 _message.value = "Фото A: встроенное изображение $fileName"
@@ -513,6 +528,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = response.metrics
                 _featureMetrics.value = response.featureMetrics
                 _imageAnalysis.value = response.analysis
+                _documentResult.value = response.document
+                _ocrResult.value = response.ocr
                 _isBackendOnline.value = true
                 _backendStatusMessage.value = "Backend подключен"
                 _message.value = "Готово: ${response.method}"
@@ -524,6 +541,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _documentResult.value = null
+                _ocrResult.value = null
                 _processedBitmap.value = null
                 if (e is IOException) _isBackendOnline.value = false
 
@@ -698,6 +717,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = response.metrics
                 _featureMetrics.value = response.featureMetrics
                 _imageAnalysis.value = response.analysis
+                _documentResult.value = response.document
+                _ocrResult.value = response.ocr
                 _processedBitmap.value = bitmap
                 _isBackendOnline.value = true
                 _message.value = "Готово: ${response.method}"
@@ -708,6 +729,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
+                _documentResult.value = null
+                _ocrResult.value = null
                 _processedBitmap.value = null
                 if (e is IOException) _isBackendOnline.value = false
                 val details = if (e is HttpException) {

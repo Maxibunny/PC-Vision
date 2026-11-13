@@ -16,7 +16,7 @@ object RetrofitInstance {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS) // OCR has a bounded 20 s engine timeout
         .writeTimeout(20, TimeUnit.SECONDS)
         .addInterceptor(logging)
         .build()

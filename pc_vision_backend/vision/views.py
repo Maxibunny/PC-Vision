@@ -11,6 +11,8 @@ from vision.core.executor import UnknownMethod, execute
 from vision.core.image_io import InvalidImage, as_data_uri, read_image
 from vision.core.registry import REGISTRY, InvalidParameters, catalog, validate_parameters
 from vision.methods.image_matching import RegistrationFailed
+from vision.methods.documents_s09 import DocumentNotFound
+from vision.methods.ocr_s09 import OCRUnavailable
 from vision.methods import segmentation as s06
 from vision.methods import image_analysis as s07_analysis
 
@@ -52,6 +54,8 @@ def process_image(request):
         processed = execute(image, method_id, supplied, secondary_image=second)
         elapsed = round((time.monotonic() - start) * 1000)
         feature_metrics = processed.info.pop("pcvision_feature_metrics", None)
+        document = processed.info.pop("pcvision_document", None)
+        ocr = processed.info.pop("pcvision_ocr", None)
         metrics = None
         if method_id == "connected_components":
             params = validate_parameters(method_id, supplied)
@@ -67,11 +71,17 @@ def process_image(request):
             "analysis": analysis,
             "metrics": metrics,
             "feature_metrics": feature_metrics,
+            "document": document,
+            "ocr": ocr,
             "original": as_data_uri(image),
-            "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY", "ANALYSIS", "SPECTRUM", "DETAIL")),
+            "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY", "ANALYSIS", "SPECTRUM", "DETAIL", "SCAN", "OCR")),
             "method": method_id,
             "duration_ms": elapsed,
         })
+    except DocumentNotFound as exc:
+        return api_error("DOCUMENT_NOT_FOUND", str(exc), 422)
+    except OCRUnavailable as exc:
+        return api_error("OCR_UNAVAILABLE", str(exc), 422)
     except RegistrationFailed as exc:
         return api_error("REGISTRATION_FAILED", str(exc), 422)
     except InvalidImage as exc:
