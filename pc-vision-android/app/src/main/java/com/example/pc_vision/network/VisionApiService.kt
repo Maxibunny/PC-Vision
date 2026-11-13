@@ -22,6 +22,7 @@ interface VisionApiService {
     @POST("api/process-image/")
     suspend fun processImageDynamic(
         @Part image: MultipartBody.Part,
+        @Part referenceImage: MultipartBody.Part? = null,
         @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>
     ): ProcessImageResponse
 

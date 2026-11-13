@@ -29,6 +29,8 @@ internal fun FeatureMetricsPanel(data: FeatureMetrics) {
         "lines" -> "Отрезки прямых"
         "circles" -> "Окружности"
         "shapes" -> "Геометрические фигуры"
+        "matches" -> "Совпадения двух изображений"
+        "alignment" -> "Гомография: выравнивание"
         else -> "Найденные элементы"
     }
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -39,7 +41,11 @@ internal fun FeatureMetricsPanel(data: FeatureMetrics) {
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(caption, style = MaterialTheme.typography.titleSmall)
-                    Text("Найдено: ${data.count} · показано: ${data.drawnCount}",
+                    Text(when (data.kind) {
+                        "alignment" -> "Кандидатов: ${data.count} · согласовано: ${data.drawnCount}"
+                        "matches" -> "Кандидатов: ${data.count} · показано линий: ${data.drawnCount}"
+                        else -> "Найдено: ${data.count} · показано: ${data.drawnCount}"
+                    },
                         style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = { expanded = !expanded }) {
@@ -51,7 +57,10 @@ internal fun FeatureMetricsPanel(data: FeatureMetrics) {
                     data.details.forEach { item ->
                         Text("${item.label}: ${item.value}", style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("Размеры — px, площади — px². Число найденных элементов " +
+                    Text(if (data.kind in setOf("matches", "alignment")) {
+                        "Совпадения — геометрические признаки, а не доказательство того, " +
+                        "что изображения одной сцены. Ошибка измеряется в пикселях."
+                    } else "Размеры — px, площади — px². Число найденных элементов " +
                          "не равно числу смысловых объектов.",
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.onSurfaceVariant)

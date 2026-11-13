@@ -213,5 +213,11 @@ private fun optionLabel(value: String): String = when (value) {
     "red" -> "Красный"
     "green" -> "Зелёный"
     "blue" -> "Синий"
+    "aligned" -> "Выровненное фото B"
+    "overlay" -> "Наложить A и B"
+    "difference" -> "Карта различий"
+    "orb" -> "ORB (быстро)"
+    "akaze" -> "AKAZE (масштабы)"
+    "sift" -> "SIFT (устойчивые признаки)"
     else -> value
 }

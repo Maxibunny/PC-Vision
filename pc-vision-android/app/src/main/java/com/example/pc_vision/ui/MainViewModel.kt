@@ -32,11 +32,20 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.FileOutputStream
+import org.json.JSONObject
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedImageUri = MutableStateFlow<Uri?>(null)
     val selectedImageUri: StateFlow<Uri?> = _selectedImageUri
+
+    private val _secondImageUri = MutableStateFlow<Uri?>(null)
+    /** Second image B for S08 paired-image methods. Never replaces source A. */
+    val secondImageUri: StateFlow<Uri?> = _secondImageUri
+    private val _secondImageSource = MutableStateFlow<String?>(null)
+    /** Human-readable provenance: gallery or bundled sample. */
+    val secondImageSource: StateFlow<String?> = _secondImageSource
+    private var secondSelectionJob: Job? = null
 
     private val _processedBase64 = MutableStateFlow<String?>(null)
     private val _processedBitmap = MutableStateFlow<Bitmap?>(null)
@@ -97,50 +106,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Photo Picker / GetContent: копируем URI в приватный cache без прямых файловых путей. */
+    /** Photo Picker URI -> bounded private cached file, independent of provider permissions. */
+    private suspend fun importGalleryImage(uri: Uri, prefix: String): Uri = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        val extension = when (app.contentResolver.getType(uri)?.lowercase()) {
+            "image/png" -> ".png"
+            "image/webp" -> ".webp"
+            else -> ".jpg"
+        }
+        val target = File.createTempFile(prefix, extension, app.cacheDir)
+        try {
+            app.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var count = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        count += read
+                        if (count > 12L * 1024 * 1024) {
+                            throw IOException("Изображение больше 12 МиБ")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: throw IOException("Не удалось прочитать фотографию")
+            Uri.fromFile(target)
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        }
+    }
+
     fun setSelectedGalleryImage(uri: Uri) {
         processingJob?.cancel()
         _isLoading.value = false
         viewModelScope.launch {
             try {
-                val copied = withContext(Dispatchers.IO) {
-                    val app = getApplication<Application>()
-                    val extension = when (app.contentResolver.getType(uri)?.lowercase()) {
-                        "image/png" -> ".png"
-                        "image/webp" -> ".webp"
-                        else -> ".jpg"
-                    }
-                    val target = File.createTempFile("pcvision_gallery_", extension, app.cacheDir)
-                    try {
-                        app.contentResolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(target).use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var count = 0L
-                                while (true) {
-                                    val read = input.read(buffer)
-                                    if (read < 0) break
-                                    count += read
-                                    if (count > 12L * 1024 * 1024) {
-                                        throw IOException("Фотография больше 12 МиБ")
-                                    }
-                                    output.write(buffer, 0, read)
-                                }
-                            }
-                        } ?: throw IOException("Не удалось прочитать фотографию")
-                        target
-                    } catch (error: Exception) {
-                        target.delete()
-                        throw error
-                    }
-                }
-                _selectedImageUri.value = Uri.fromFile(copied)
+                _selectedImageUri.value = importGalleryImage(uri, "pcvision_gallery_")
                 _processedBase64.value = null
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
-                _message.value = "Фото из галереи выбрано"
+                _message.value = "Фото A из галереи выбрано"
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -149,33 +159,106 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Bundled sample -> private cache. Also used for B, without touching A. */
+    private suspend fun importBundledImage(fileName: String, prefix: String): Uri =
+        withContext(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val suffix = fileName.substringAfterLast('.', "").lowercase()
+            val allowed = suffix in setOf("jpg", "jpeg", "png", "webp") &&
+                '/' !in fileName && '\\' !in fileName &&
+                app.assets.list("sprite")?.contains(fileName) == true
+            require(allowed) { "Изображение отсутствует в assets/sprite" }
+
+            val target = File.createTempFile(prefix, ".$suffix", app.cacheDir)
+            try {
+                app.assets.open("sprite/$fileName").use { input ->
+                    FileOutputStream(target).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var count = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            count += read
+                            if (count > 12L * 1024 * 1024) {
+                                throw IOException("Изображение больше 12 МиБ")
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
+                Uri.fromFile(target)
+            } catch (error: Exception) {
+                target.delete()
+                throw error
+            }
+        }
+
+    /** Shared import pipeline for B. Only the newest selection is applied. */
+    private fun chooseSecondImage(source: String, load: suspend () -> Uri) {
+        secondSelectionJob?.cancel()
+        processingJob?.cancel()
+        _isLoading.value = false
+        secondSelectionJob = viewModelScope.launch {
+            try {
+                val imported = load()
+                _secondImageUri.value = imported
+                _secondImageSource.value = source
+                _processedBase64.value = null
+                _processedBitmap.value = null
+                _componentMetrics.value = null
+                _featureMetrics.value = null
+                _imageAnalysis.value = null
+                _saveResultMessage.value = null
+                _message.value = "Фото B: $source"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Ошибка выбора фотографии B: ${error.message}"
+            }
+        }
+    }
+
+    fun setSecondGalleryImage(uri: Uri) = chooseSecondImage("Галерея телефона") {
+        importGalleryImage(uri, "pcvision_pair_")
+    }
+
+    fun setSecondAssetImage(fileName: String) = chooseSecondImage("Встроенное изображение: $fileName") {
+        importBundledImage(fileName, "pcvision_asset_b_")
+    }
+
+    /** Clears B from either source; never clears A. */
+    fun clearSecondGalleryImage() {
+        secondSelectionJob?.cancel()
+        processingJob?.cancel()
+        _isLoading.value = false
+        _secondImageUri.value = null
+        _secondImageSource.value = null
+        _processedBase64.value = null
+        _processedBitmap.value = null
+        _componentMetrics.value = null
+        _featureMetrics.value = null
+        _imageAnalysis.value = null
+        _saveResultMessage.value = null
+        _message.value = "Фотография B убрана"
+    }
+
     fun setSelectedAssetImage(fileName: String) {
         processingJob?.cancel()
         _isLoading.value = false
         viewModelScope.launch {
             try {
-                val context = getApplication<Application>()
-                val input = context.assets.open("sprite/$fileName")
-                val extension = fileName.substringAfterLast('.', "jpg")
-                val tempFile = File(
-                    context.cacheDir,
-                    "selected_asset_${System.currentTimeMillis()}.$extension"
-                )
-
-                withContext(Dispatchers.IO) {
-                    FileOutputStream(tempFile).use { output -> input.use { it.copyTo(output) } }
-                }
-
-                _selectedImageUri.value = Uri.fromFile(tempFile)
+                _selectedImageUri.value = importBundledImage(fileName, "pcvision_asset_a_")
                 _processedBase64.value = null
                 _componentMetrics.value = null
                 _featureMetrics.value = null
                 _imageAnalysis.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
-                _message.value = "Выбрано: $fileName"
-            } catch (e: Exception) {
-                _message.value = "Ошибка выбора изображения: ${e.message}"
+                _message.value = "Фото A: встроенное изображение $fileName"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _message.value = "Ошибка выбора изображения: ${error.message}"
             }
         }
     }
@@ -595,7 +678,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (key in numericKeys) value.replace(',', '.') else value
                 }
                 val fields = (normalized + ("method" to methodId)).mapValues { textPart(it.value) }
-                val response = RetrofitInstance.api.processImageDynamic(imagePart, fields)
+                val isPair = _catalogMethods.value.firstOrNull { it.methodId == methodId }
+                    ?.inputTypes?.contains("REFERENCE_IMAGE") == true
+                val secondPart = if (isPair) {
+                    val secondUri = _secondImageUri.value
+                        ?: throw IllegalArgumentException("Выберите вторую фотографию B")
+                    val secondFile = withContext(Dispatchers.IO) {
+                        uriToFile(getApplication<Application>().contentResolver, secondUri)
+                    }
+                    MultipartBody.Part.createFormData(
+                        "reference_image", secondFile.name,
+                        secondFile.asRequestBody("image/*".toMediaTypeOrNull())
+                    )
+                } else null
+                val response = RetrofitInstance.api.processImageDynamic(imagePart, secondPart, fields)
                 val bitmap = withContext(Dispatchers.Default) { decodeBase64ToBitmap(response.processed) }
                     ?: throw IOException("Сервер вернул некорректное изображение")
                 _processedBase64.value = response.processed
@@ -614,7 +710,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _imageAnalysis.value = null
                 _processedBitmap.value = null
                 if (e is IOException) _isBackendOnline.value = false
-                val details = if (e is HttpException) "HTTP ${e.code()}" else e.message.orEmpty()
+                val details = if (e is HttpException) {
+                    val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+                    val serverMessage = runCatching {
+                        JSONObject(body ?: "{}").optString("user_message")
+                    }.getOrNull().orEmpty()
+                    serverMessage.ifBlank { "HTTP ${e.code()}" }
+                } else e.message.orEmpty()
                 _message.value = "Ошибка обработки: $details"
             } finally {
                 _isLoading.value = false

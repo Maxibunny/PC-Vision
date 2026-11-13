@@ -4,7 +4,7 @@
 Android и впоследствии MCP без копирования формул и ограничений.
 """
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any, Callable, Literal
 
 from pydantic import ConfigDict, Field, ValidationError, create_model
@@ -16,6 +16,7 @@ from vision.methods import (
 from vision.methods import geometry, tone_color, color_balance, detail_filters, threshold_morph_edges as s05, segmentation as s06
 from vision.methods import image_analysis as s07_analysis, frequency as s07_fft, alpha_tools as s06_alpha
 from vision.methods import features_s08 as s08
+from vision.methods import image_matching as s08_match
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class Method:
     use_cases: tuple[str, ...] = ()
     limitations: tuple[str, ...] = ()
     presets: tuple[dict, ...] = ()
+    input_types: tuple[str, ...] = ("IMAGE",)
 
     def as_dict(self):
         return {
@@ -70,7 +72,7 @@ class Method:
             "description_ru": self.description_ru,
             "category": self.category,
             "version": self.version,
-            "input_types": ["IMAGE"],
+            "input_types": list(self.input_types),
             "output_types": [self.result_type],
             "parameters": [p.as_dict() for p in self.parameters],
             "use_cases": list(self.use_cases), "limitations": list(self.limitations),
@@ -942,6 +944,68 @@ METHODS = (
         limitations=("Площади измеряются в px²; окружность определяется по круглоте эвристически.",
                      "Для сложных фотографий нужен отдельный шаг очистки/сегментации."),
         presets=(dict(name_ru="Чёрные силуэты", parameters=dict(foreground_dark=True, min_area=100)),),
+    ),
+
+    # S08 (part 2): paired images. B is always transformed into coordinates of A.
+    Method("match_orb", "ORB: совпадения двух фото",
+        "Поиск общих характерных точек на фото A и B: ORB, ratio test, взаимная проверка и RANSAC.",
+        "Сопоставление изображений", s08_match.match_features, (
+            integer("max_features", "Максимум точек", 1200, 200, 2000, 100, group="Детектор"),
+            f("ratio", "Порог Lowe", 0.75, 0.55, 0.9, 0.01,
+              "Чем меньше, тем строже отбор соседних дескрипторов.", group="Сопоставление"),
+            boolean("mutual", "Взаимное соответствие", True, group="Сопоставление"),
+            f("ransac_threshold", "Допуск RANSAC, px", 3.0, 0.5, 10.0, 0.5, group="Геометрия"),
+            integer("max_matches", "Показать линий", 120, 10, 300, 10, group="Визуализация"),
+            boolean("inliers_only", "Только согласованные линии", True, group="Визуализация"),
+        ), result_type="OVERLAY", input_types=("IMAGE", "REFERENCE_IMAGE"),
+        use_cases=("Найти общие участки и оценить возможность регистрации двух фотографий",),
+        limitations=("Слабая фактура, повторяющийся узор, движение объектов снижают надёжность.",
+                     "Линии совпадений ещё не доказывают, что изображения одной сцены."),
+        presets=(dict(name_ru="Строгий поиск", parameters=dict(ratio=0.66, mutual=True)),)),
+    Method("match_akaze", "AKAZE: совпадения двух фото",
+        "Сопоставление двух фотографий по бинарным AKAZE дескрипторам с проверкой RANSAC.",
+        "Сопоставление изображений", partial(s08_match.match_features, detector="akaze"), (
+            integer("max_features", "Максимум точек", 1200, 200, 2000, 100),
+            f("ratio", "Порог Lowe", 0.75, 0.55, 0.9, 0.01),
+            boolean("mutual", "Взаимное соответствие", True),
+            f("ransac_threshold", "Допуск RANSAC, px", 3.0, 0.5, 10.0, 0.5),
+            integer("max_matches", "Показать линий", 120, 10, 300, 10),
+            boolean("inliers_only", "Только согласованные линии", True),
+        ), result_type="OVERLAY", input_types=("IMAGE", "REFERENCE_IMAGE"),
+        limitations=("Не определяет семантические объекты; надёжен только при достаточном числе совпадений.",)),
+    Method("match_sift", "SIFT: совпадения двух фото",
+        "Сопоставление локальных SIFT-признаков с отношением ближайших соседей и RANSAC.",
+        "Сопоставление изображений", partial(s08_match.match_features, detector="sift"), (
+            integer("max_features", "Максимум точек", 1200, 200, 2000, 100),
+            f("ratio", "Порог Lowe", 0.75, 0.55, 0.9, 0.01),
+            boolean("mutual", "Взаимное соответствие", True),
+            f("ransac_threshold", "Допуск RANSAC, px", 3.0, 0.5, 10.0, 0.5),
+            integer("max_matches", "Показать линий", 120, 10, 300, 10),
+            boolean("inliers_only", "Только согласованные линии", True),
+        ), result_type="OVERLAY", input_types=("IMAGE", "REFERENCE_IMAGE"),
+        limitations=("Требует OpenCV с поддержкой SIFT; вычисляется медленнее ORB.",)),
+    Method("align_homography", "Гомография: выровнять фото B по A",
+        "По согласованным точкам ищет проективное преобразование, накладывает или выравнивает B на A.",
+        "Сопоставление изображений", s08_match.align_homography, (
+            select("detector", "Дескрипторы", "orb", ("orb", "akaze", "sift"), group="Детектор"),
+            integer("max_features", "Максимум точек", 1500, 200, 2000, 100, group="Детектор"),
+            f("ratio", "Порог Lowe", 0.75, 0.55, 0.9, 0.01, group="Сопоставление"),
+            boolean("mutual", "Взаимное соответствие", True, group="Сопоставление"),
+            f("ransac_threshold", "Допуск RANSAC, px", 3.0, 0.5, 10.0, 0.5, group="Геометрия"),
+            integer("min_inliers", "Минимум inliers", 10, 4, 80, group="Геометрия"),
+            f("min_inlier_ratio", "Минимальная доля inliers", 0.35, 0.2, 0.9, 0.05, group="Геометрия"),
+            select("mode", "Выход", "aligned", ("aligned", "overlay", "difference"),
+                   "aligned — выровненное B с прозрачным краем, overlay — наложение, difference — модуль разницы.", group="Результат"),
+            f("alpha", "Непрозрачность B", 0.5, 0.0, 1.0, 0.05,
+              "Используется только в режиме overlay.", group="Результат"),
+        ), result_type="OVERLAY", input_types=("IMAGE", "REFERENCE_IMAGE"),
+        use_cases=("Совмещение фото плоских документов, стен, поверхностей и панорам без сильного параллакса",),
+        limitations=("Гомография описывает плоскую сцену или вращение камеры; не выравнивает произвольную 3D-сцену.",
+                     "При недостатке согласованных точек метод вернёт объяснимую ошибку, а не случайное преобразование.",
+                     "Зоны, отсутствующие в фото B, остаются прозрачными, а не дорисовываются."),
+        presets=(dict(name_ru="Сопоставить строго", parameters=dict(ratio=0.66, min_inlier_ratio=0.5)),
+                 dict(name_ru="Проверить наложение", parameters=dict(mode="overlay", alpha=0.5)),
+                 dict(name_ru="Карта разницы", parameters=dict(mode="difference"))),
     ),
 
 )

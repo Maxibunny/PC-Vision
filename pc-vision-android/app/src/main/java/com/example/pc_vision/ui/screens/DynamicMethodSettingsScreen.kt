@@ -1,6 +1,7 @@
 package com.example.pc_vision.ui.screens
 
 import android.graphics.Bitmap
+import android.net.Uri
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,9 +46,17 @@ fun DynamicMethodSettingsScreen(
     onChange: (String, String) -> Unit,
     onBack: () -> Unit,
     onApply: () -> Unit,
-    originalBitmap: Bitmap? = null
+    originalBitmap: Bitmap? = null,
+    secondImageUri: Uri? = null,
+    secondImageSource: String? = null,
+    secondBitmap: Bitmap? = null,
+    onPickSecondGalleryImage: () -> Unit = {},
+    onPickSecondAssetImage: () -> Unit = {},
+    onClearSecondGalleryImage: () -> Unit = {}
 ) {
     val errors = formErrors(method, values)
+    val requiresPair = "REFERENCE_IMAGE" in method.inputTypes
+    val missingPair = requiresPair && secondImageUri == null
     var pickingNeutral by remember(method.methodId) { mutableStateOf(false) }
     var pickingGeometry by remember(method.methodId) { mutableStateOf(false) }
     val needsPoint = method.methodId == "region_growing"
@@ -97,6 +106,26 @@ fun DynamicMethodSettingsScreen(
             Text(method.category, style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
 
+            if (requiresPair) {
+                ImagePairSelectionCard(
+                    firstBitmap = originalBitmap,
+                    secondBitmap = secondBitmap,
+                    secondSelected = secondImageUri != null,
+                    secondImageSource = secondImageSource,
+                    enabled = !loading,
+                    onPickSecondGallery = onPickSecondGalleryImage,
+                    onPickSecondAsset = onPickSecondAssetImage,
+                    onClearSecond = onClearSecondGalleryImage
+                )
+            }
+
+            if (requiresPair) {
+                Text("Линии: сопоставленные признаки на A (слева) и B (справа). " +
+                     "Для выравнивания используется RANSAC и числовая оценка согласованности; " +
+                     "плохие соответствия не должны приводить к случайной деформации.",
+                     style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.primary)
+            }
             if ((needsPoint || needsRectangle) && originalBitmap != null) {
                 OutlinedButton(onClick = { pickingGeometry = true }, enabled = !loading,
                     modifier = Modifier.fillMaxWidth()) {
@@ -227,6 +256,11 @@ fun DynamicMethodSettingsScreen(
         HorizontalDivider()
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (missingPair) {
+                Text("Выбери вторую фотографию B для сопоставления.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
             errors.take(2).forEach { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error) }
             if (message.startsWith("Ошибка")) {
@@ -235,7 +269,7 @@ fun DynamicMethodSettingsScreen(
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = errors.isEmpty() && !loading,
+                enabled = errors.isEmpty() && !loading && !missingPair,
                 onClick = onApply
             ) {
                 if (loading) {

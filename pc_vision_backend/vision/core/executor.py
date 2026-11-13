@@ -10,10 +10,23 @@ class UnknownMethod(ValueError):
     pass
 
 
-def execute(image: Image.Image, method_id: str, supplied: dict | None = None):
+def execute(image: Image.Image, method_id: str, supplied: dict | None = None,
+            *, secondary_image: Image.Image | None = None):
     if method_id not in REGISTRY:
         raise UnknownMethod(f"Неизвестный метод: {method_id}")
     parameters = validate_parameters(method_id, supplied or {})
+    is_pair = "REFERENCE_IMAGE" in REGISTRY[method_id].input_types
+    if is_pair and secondary_image is None:
+        raise InvalidParameters("Метод требует два изображения: A и B")
+    if is_pair:
+        # Bound both inputs and the resulting side-by-side visualization.
+        if (image.width * image.height > 2_000_000
+                or secondary_image.width * secondary_image.height > 2_000_000):
+            raise InvalidParameters("Сопоставление: каждое изображение — не больше 2 млн пикселей")
+        if min(image.size + secondary_image.size) < 40:
+            raise InvalidParameters("Сопоставление: каждая сторона не меньше 40 пикселей")
+        if (image.width + secondary_image.width) * max(image.height, secondary_image.height) > 8_000_000:
+            raise InvalidParameters("Слишком велико суммарное полотно для визуализации совпадений")
     # NLM's 21x21 search window is expensive on a synchronous endpoint.
     if method_id == "nlm_denoise" and image.width * image.height > 2_000_000 and parameters["strength"] > 0:
         raise InvalidParameters("NLM ограничен 2 млн пикселей; уменьшите фотографию или используйте bilateral/Gaussian")
@@ -86,7 +99,10 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None):
                            "gray_world_statistic": "statistic", "gray_world_preserve_luminance": "preserve_luminance"},
         }
         parameters = {aliases.get(method_id, {}).get(k, k): v for k, v in parameters.items()}
-    processed = REGISTRY[method_id].apply(image.copy(), **parameters)
+    if is_pair:
+        processed = REGISTRY[method_id].apply(image.copy(), secondary_image=secondary_image.copy(), **parameters)
+    else:
+        processed = REGISTRY[method_id].apply(image.copy(), **parameters)
     if not isinstance(processed, Image.Image) or not processed.width or not processed.height:
         raise ValueError("Алгоритм не вернул корректное изображение")
     # Общий барьер для методов, увеличивающих холст (scale/pad/rotate).

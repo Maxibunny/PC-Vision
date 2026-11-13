@@ -28,9 +28,15 @@ import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.FeatureMetrics
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
+private enum class AssetPickerTarget { PHOTO_A, PHOTO_B }
 @Composable
 fun PcVisionScreen(
     selectedImageUri: Uri?,
+    secondImageUri: Uri?,
+    secondImageSource: String?,
+    onPickSecondAssetImage: (String) -> Unit,
+    onPickSecondGalleryImage: () -> Unit,
+    onClearSecondGalleryImage: () -> Unit,
     processedBitmap: Bitmap?,
     componentMetrics: ComponentMetrics? = null,
     imageAnalysis: ImageAnalysis? = null,
@@ -84,7 +90,7 @@ fun PcVisionScreen(
     val context = LocalContext.current
 
     var step by remember { mutableStateOf(VisionScreenStep.Main) }
-    var showImagePicker by remember { mutableStateOf(false) }
+    var assetPickerTarget by remember { mutableStateOf<AssetPickerTarget?>(null) }
 
     var selectedGroup by remember { mutableStateOf<DesignMethodGroup?>(null) }
     var selectedMethodTitle by remember { mutableStateOf("Результат") }
@@ -142,6 +148,13 @@ fun PcVisionScreen(
             } catch (_: Exception) {
                 null
             }
+        }
+    }
+
+    val secondPreview by produceState<Bitmap?>(null, secondImageUri) {
+        value = withContext(Dispatchers.IO) {
+            try { secondImageUri?.let { decodeImagePreview(context.contentResolver, it) } }
+            catch (_: Exception) { null }
         }
     }
 
@@ -207,12 +220,17 @@ fun PcVisionScreen(
         }
     }
 
-    if (showImagePicker) {
+    // Один и тот же каталог assets/sprite используется для A и B, но выборы независимы.
+    assetPickerTarget?.let { target ->
         AssetImagePickerDialog(
-            onDismiss = { showImagePicker = false },
+            title = if (target == AssetPickerTarget.PHOTO_B) "Выбрать фотографию B" else "Выбрать фотографию A",
+            onDismiss = { assetPickerTarget = null },
             onSelectImage = { fileName ->
-                showImagePicker = false
-                onSelectAssetImage(fileName)
+                assetPickerTarget = null
+                when (target) {
+                    AssetPickerTarget.PHOTO_A -> onSelectAssetImage(fileName)
+                    AssetPickerTarget.PHOTO_B -> onPickSecondAssetImage(fileName)
+                }
             }
         )
     }
@@ -285,7 +303,7 @@ fun PcVisionScreen(
                             isBackendOnline = isBackendOnline,
                             backendStatusMessage = backendStatusMessage,
                             onCheckBackend = onCheckBackend,
-                            onPickImage = { showImagePicker = true },
+                            onPickImage = { assetPickerTarget = AssetPickerTarget.PHOTO_A },
                             onPickGalleryImage = onPickGalleryImage,
                             onOpenGroup = { group ->
                                 selectedGroup = group
@@ -493,7 +511,13 @@ fun PcVisionScreen(
                                 },
                                 onBack = { step = VisionScreenStep.Methods },
                                 onApply = { onProcessDynamicMethod(spec.methodId, dynamicValues) },
-                                originalBitmap = originalBitmap
+                                originalBitmap = originalBitmap,
+                                secondImageUri = secondImageUri,
+                                secondImageSource = secondImageSource,
+                                secondBitmap = secondPreview,
+                                onPickSecondGalleryImage = onPickSecondGalleryImage,
+                                onPickSecondAssetImage = { assetPickerTarget = AssetPickerTarget.PHOTO_B },
+                                onClearSecondGalleryImage = onClearSecondGalleryImage
                             )
                         }
                     }

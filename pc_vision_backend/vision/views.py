@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET
 from vision.core.executor import UnknownMethod, execute
 from vision.core.image_io import InvalidImage, as_data_uri, read_image
 from vision.core.registry import REGISTRY, InvalidParameters, catalog, validate_parameters
+from vision.methods.image_matching import RegistrationFailed
 from vision.methods import segmentation as s06
 from vision.methods import image_analysis as s07_analysis
 
@@ -42,8 +43,13 @@ def process_image(request):
         image = read_image(request.FILES["image"])
         method_id = request.POST.get("method", "grayscale_weighted")
         supplied = {key: request.POST.get(key) for key in request.POST if key != "method"}
+        second = None
+        if method_id in REGISTRY and "REFERENCE_IMAGE" in REGISTRY[method_id].input_types:
+            if "reference_image" not in request.FILES:
+                return api_error("MISSING_SECOND_IMAGE", "Выберите вторую фотографию B", 400)
+            second = read_image(request.FILES["reference_image"])
         start = time.monotonic()
-        processed = execute(image, method_id, supplied)
+        processed = execute(image, method_id, supplied, secondary_image=second)
         elapsed = round((time.monotonic() - start) * 1000)
         feature_metrics = processed.info.pop("pcvision_feature_metrics", None)
         metrics = None
@@ -66,6 +72,8 @@ def process_image(request):
             "method": method_id,
             "duration_ms": elapsed,
         })
+    except RegistrationFailed as exc:
+        return api_error("REGISTRATION_FAILED", str(exc), 422)
     except InvalidImage as exc:
         return api_error("INVALID_IMAGE", str(exc), 400)
     except UnknownMethod as exc:

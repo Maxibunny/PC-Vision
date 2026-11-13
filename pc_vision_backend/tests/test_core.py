@@ -39,6 +39,9 @@ class TestCore(unittest.TestCase):
 
     def test_every_method_runs_and_produces_image(self):
         for method in METHODS:
+            if "REFERENCE_IMAGE" in method.input_types:
+                # Paired methods have dedicated tests with textured two-image fixtures.
+                continue
             with self.subTest(method=method.method_id):
                 # GrabCut needs a meaningful interior rectangle and image dimensions.
                 sample = self.image.resize((64, 64)) if method.method_id == "grabcut_foreground" else self.image

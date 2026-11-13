@@ -1,5 +1,7 @@
 package com.example.pc_vision.ui.components
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,12 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,105 +38,97 @@ import com.example.pc_vision.ui.theme.AppSurface
 import com.example.pc_vision.ui.theme.AppTextPrimary
 import com.example.pc_vision.ui.theme.AppTextSecondary
 
+/** Only previews are downsampled. Selecting an image returns its original file name. */
+private fun decodeAssetThumbnail(context: Context, fileName: String): Bitmap? = runCatching {
+    val path = "sprite/$fileName"
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 320) sampleSize *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    context.assets.open(path).use { BitmapFactory.decodeStream(it, null, options) }
+}.getOrNull()
+
+/** Shared picker for photo A and photo B. Files come from app/src/main/assets/sprite. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssetImagePickerDialog(
     onDismiss: () -> Unit,
-    onSelectImage: (String) -> Unit
+    onSelectImage: (String) -> Unit,
+    title: String = "Выберите изображение"
 ) {
     val context = LocalContext.current
-
-    val imageNames = remember {
-        context.assets.list("sprite")
-            ?.filter {
-                it.endsWith(".png", ignoreCase = true) ||
-                        it.endsWith(".jpg", ignoreCase = true) ||
-                        it.endsWith(".jpeg", ignoreCase = true) ||
-                        it.endsWith(".webp", ignoreCase = true)
-            }
-            .orEmpty()
+    val imageNames = remember(context) {
+        runCatching {
+            context.assets.list("sprite")
+                ?.filter { name -> listOf("png", "jpg", "jpeg", "webp")
+                    .contains(name.substringAfterLast('.', "").lowercase()) }
+                ?.sortedWith(compareBy<String> { it.substringBeforeLast('.').toIntOrNull() ?: Int.MAX_VALUE }
+                    .thenBy { it })
+                .orEmpty()
+        }.getOrDefault(emptyList())
     }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            shape = RoundedCornerShape(34.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            shape = RoundedCornerShape(28.dp),
             color = AppSurface,
             shadowElevation = 18.dp
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        Text(
-                            text = "Выберите изображение",
-                            color = AppTextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            text = "Папка assets/sprite",
-                            color = AppTextSecondary
-                        )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(end = 72.dp)) {
+                        Text(title, color = AppTextPrimary, fontWeight = FontWeight.Bold)
+                        Text("Встроенные примеры · assets/sprite", color = AppTextSecondary)
                     }
-
                     Text(
-                        text = "Закрыть",
-                        color = AppAccent,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .clickable { onDismiss() }
+                        "Закрыть", color = AppAccent, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.TopEnd).clickable(onClick = onDismiss)
                     )
                 }
-
                 if (imageNames.isEmpty()) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
-                            .background(AppBackground, RoundedCornerShape(24.dp)),
+                        modifier = Modifier.fillMaxWidth().height(160.dp)
+                            .background(AppBackground, RoundedCornerShape(20.dp)),
                         contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "В папке sprite нет изображений",
-                            color = AppTextSecondary
-                        )
-                    }
+                    ) { Text("Нет встроенных изображений", color = AppTextSecondary) }
                 } else {
+                    // Scrollable on small emulator screens; avoids an oversized dialog.
                     FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        maxItemsInEachRow = 3
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         imageNames.forEach { fileName ->
-                            val bitmap = remember(fileName) {
-                                context.assets.open("sprite/$fileName").use { input ->
-                                    BitmapFactory.decodeStream(input)
-                                }
+                            val preview = remember(context, fileName) {
+                                decodeAssetThumbnail(context, fileName)
                             }
-
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
-                                contentDescription = fileName,
-                                modifier = Modifier
-                                    .height(96.dp)
-                                    .fillMaxWidth(0.3f)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(AppBackground)
-                                    .clickable {
-                                        onSelectImage(fileName)
-                                        onDismiss()
-                                    },
-                                contentScale = ContentScale.Crop
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable(enabled = preview != null) {
+                                    onSelectImage(fileName)
+                                    onDismiss()
+                                }
+                            ) {
+                                if (preview != null) {
+                                    Image(
+                                        bitmap = preview.asImageBitmap(),
+                                        contentDescription = "Изображение $fileName",
+                                        modifier = Modifier.size(94.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(AppBackground),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.size(94.dp).background(AppBackground))
+                                }
+                                Text(fileName, color = AppTextSecondary)
+                            }
                         }
                     }
                 }

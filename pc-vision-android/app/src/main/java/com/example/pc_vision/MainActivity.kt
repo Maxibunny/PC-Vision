@@ -25,6 +25,12 @@ class MainActivity : ComponentActivity() {
         if (uri != null) viewModel.setSelectedGalleryImage(uri)
     }
 
+    private val secondGalleryPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.setSecondGalleryImage(uri)
+    }
+
     private val storagePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -49,6 +55,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val selectedImageUri by viewModel.selectedImageUri.collectAsState()
+            val secondImageUri by viewModel.secondImageUri.collectAsState()
+            val secondImageSource by viewModel.secondImageSource.collectAsState()
             val processedBitmap by viewModel.processedBitmap.collectAsState()
             val componentMetrics by viewModel.componentMetrics.collectAsState()
             val imageAnalysis by viewModel.imageAnalysis.collectAsState()
@@ -64,6 +72,11 @@ class MainActivity : ComponentActivity() {
 
             PcVisionScreen(
                 selectedImageUri = selectedImageUri,
+                secondImageUri = secondImageUri,
+                secondImageSource = secondImageSource,
+                onPickSecondAssetImage = viewModel::setSecondAssetImage,
+                onPickSecondGalleryImage = { secondGalleryPicker.launch("image/*") },
+                onClearSecondGalleryImage = viewModel::clearSecondGalleryImage,
                 processedBitmap = processedBitmap,
                 componentMetrics = componentMetrics,
                 imageAnalysis = imageAnalysis,
