@@ -25,6 +25,16 @@ class MainActivity : ComponentActivity() {
         if (uri != null) viewModel.setSelectedGalleryImage(uri)
     }
 
+    private val batchGalleryPicker = registerForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.addBatchGalleryImages(uris)
+    }
+
+    private val batchZipPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> if (uri != null) viewModel.exportBatchZip(uri) }
+
     private val secondGalleryPicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -66,6 +76,11 @@ class MainActivity : ComponentActivity() {
             val activeVersionId by viewModel.activeVersionId.collectAsState()
             val activeSessionId by viewModel.activeSessionId.collectAsState()
             val historyMessage by viewModel.historyMessage.collectAsState()
+            val batchItems by viewModel.batchItems.collectAsState()
+            val batchRunning by viewModel.isBatchRunning.collectAsState()
+            val batchImporting by viewModel.isBatchImporting.collectAsState()
+            val batchExporting by viewModel.isBatchExporting.collectAsState()
+            val batchMessage by viewModel.batchMessage.collectAsState()
             val featureMetrics by viewModel.featureMetrics.collectAsState()
             val documentResult by viewModel.documentResult.collectAsState()
             val ocrResult by viewModel.ocrResult.collectAsState()
@@ -95,6 +110,19 @@ class MainActivity : ComponentActivity() {
                 activeVersionId = activeVersionId,
                 activeSessionId = activeSessionId,
                 historyMessage = historyMessage,
+                batchItems = batchItems,
+                batchRunning = batchRunning,
+                batchImporting = batchImporting,
+                batchExporting = batchExporting,
+                batchMessage = batchMessage,
+                onPickBatchGallery = { batchGalleryPicker.launch("image/*") },
+                onPickBatchAsset = viewModel::addBatchAssetImage,
+                onBatchStart = viewModel::startBatch,
+                onBatchRetry = viewModel::retryBatch,
+                onBatchCancel = viewModel::cancelBatch,
+                onBatchRemove = viewModel::removeBatchImage,
+                onBatchClear = viewModel::clearBatch,
+                onBatchExportZip = { batchZipPicker.launch("PC_Vision_Batch.zip") },
                 onHistoryOpen = viewModel::openHistoryVersion,
                 onHistoryOriginal = viewModel::openHistoryOriginal,
                 onHistoryUndo = viewModel::historyUndo,

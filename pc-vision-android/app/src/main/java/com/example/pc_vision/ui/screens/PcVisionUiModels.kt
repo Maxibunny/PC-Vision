@@ -32,6 +32,7 @@ internal enum class VisionScreenStep {
     ColorCorrectionSetup,
     Result,
     History,
+    Batch,
     DynamicSetup
 }
 

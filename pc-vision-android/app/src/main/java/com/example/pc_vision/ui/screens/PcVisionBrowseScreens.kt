@@ -30,6 +30,7 @@ internal fun MainDesignScreen(
     onPickImage: () -> Unit,
     onPickGalleryImage: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenBatch: () -> Unit,
     onOpenGroup: (DesignMethodGroup) -> Unit
 ) {
     Column(
@@ -76,6 +77,10 @@ internal fun MainDesignScreen(
 
         FilledTonalButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
             Text("История обработки · версии · пресеты")
+        }
+
+        FilledTonalButton(onClick = onOpenBatch, modifier = Modifier.fillMaxWidth()) {
+            Text("Пакетная обработка · несколько фото · ZIP")
         }
 
         AnimatedVisibility(visible = message.isNotBlank() || isLoading) {

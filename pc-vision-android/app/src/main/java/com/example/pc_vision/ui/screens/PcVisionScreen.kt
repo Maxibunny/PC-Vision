@@ -28,13 +28,14 @@ import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.ComparisonMetrics
 import com.example.pc_vision.history.HistoryVersion
 import com.example.pc_vision.history.SavedPreset
+import com.example.pc_vision.batch.BatchItem
 import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.OcrResult
 import com.example.pc_vision.network.PipelineStep
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
-private enum class AssetPickerTarget { PHOTO_A, PHOTO_B }
+private enum class AssetPickerTarget { PHOTO_A, PHOTO_B, BATCH }
 @Composable
 fun PcVisionScreen(
     selectedImageUri: Uri?,
@@ -52,6 +53,19 @@ fun PcVisionScreen(
     activeVersionId: String? = null,
     activeSessionId: String = "",
     historyMessage: String? = null,
+    batchItems: List<BatchItem> = emptyList(),
+    batchRunning: Boolean = false,
+    batchImporting: Boolean = false,
+    batchExporting: Boolean = false,
+    batchMessage: String? = null,
+    onPickBatchGallery: () -> Unit = {},
+    onPickBatchAsset: (String) -> Unit = {},
+    onBatchStart: (MethodDto?, Map<String, String>) -> Unit = { _, _ -> },
+    onBatchRetry: (MethodDto?) -> Unit = {},
+    onBatchCancel: () -> Unit = {},
+    onBatchRemove: (String) -> Unit = {},
+    onBatchClear: () -> Unit = {},
+    onBatchExportZip: () -> Unit = {},
     onHistoryOpen: (String) -> Unit = {},
     onHistoryOriginal: (String) -> Unit = {},
     onHistoryUndo: () -> Unit = {},
@@ -253,13 +267,18 @@ fun PcVisionScreen(
     // Один и тот же каталог assets/sprite используется для A и B, но выборы независимы.
     assetPickerTarget?.let { target ->
         AssetImagePickerDialog(
-            title = if (target == AssetPickerTarget.PHOTO_B) "Выбрать фотографию B" else "Выбрать фотографию A",
+            title = when (target) {
+                AssetPickerTarget.PHOTO_A -> "Выбрать фотографию A"
+                AssetPickerTarget.PHOTO_B -> "Выбрать фотографию B"
+                AssetPickerTarget.BATCH -> "Добавить спрайт в пакет"
+            },
             onDismiss = { assetPickerTarget = null },
             onSelectImage = { fileName ->
                 assetPickerTarget = null
                 when (target) {
                     AssetPickerTarget.PHOTO_A -> onSelectAssetImage(fileName)
                     AssetPickerTarget.PHOTO_B -> onPickSecondAssetImage(fileName)
+                    AssetPickerTarget.BATCH -> onPickBatchAsset(fileName)
                 }
             }
         )
@@ -348,6 +367,7 @@ fun PcVisionScreen(
                             onPickImage = { assetPickerTarget = AssetPickerTarget.PHOTO_A },
                             onPickGalleryImage = onPickGalleryImage,
                             onOpenHistory = { step = VisionScreenStep.History },
+                            onOpenBatch = { step = VisionScreenStep.Batch },
                             onOpenGroup = { group ->
                                 selectedGroup = group
                                 step = VisionScreenStep.Methods
@@ -563,6 +583,28 @@ fun PcVisionScreen(
                                 onClearSecondGalleryImage = onClearSecondGalleryImage
                             )
                         }
+                    }
+
+                    VisionScreenStep.Batch -> {
+                        S11BatchScreen(
+                            methods = methodCatalog,
+                            presets = savedPresets,
+                            batch = batchItems,
+                            running = batchRunning,
+                            importing = batchImporting,
+                            exporting = batchExporting,
+                            message = batchMessage,
+                            onBack = { step = VisionScreenStep.Main },
+                            onGallery = onPickBatchGallery,
+                            onAsset = { assetPickerTarget = AssetPickerTarget.BATCH },
+                            onStart = onBatchStart,
+                            onRetry = onBatchRetry,
+                            onCancel = onBatchCancel,
+                            onRemove = onBatchRemove,
+                            onClear = onBatchClear,
+                            onExport = onBatchExportZip,
+                            onOpenResult = { id -> onHistoryOpen(id) }
+                        )
                     }
 
                     VisionScreenStep.History -> {

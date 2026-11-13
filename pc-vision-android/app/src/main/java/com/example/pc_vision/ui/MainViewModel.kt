@@ -43,6 +43,8 @@ import com.example.pc_vision.history.SavedPreset
 import com.example.pc_vision.history.LocalHistoryStore
 import com.example.pc_vision.history.HistoryNavigation
 import java.util.UUID
+import com.example.pc_vision.batch.BatchCoordinator
+import com.example.pc_vision.batch.BatchItem
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -63,6 +65,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _historyMessage = MutableStateFlow<String?>(null)
     val historyMessage: StateFlow<String?> = _historyMessage
     private var restoredPng = false
+
+    // Independent S11 batch controller. Its successful items are the same durable HistoryVersion records.
+    private val batchController = BatchCoordinator(application, archive, viewModelScope) { saved ->
+        _history.value = _history.value + saved
+    }
+    val batchItems: StateFlow<List<BatchItem>> = batchController.items
+    val isBatchRunning: StateFlow<Boolean> = batchController.running
+    val isBatchImporting: StateFlow<Boolean> = batchController.importing
+    val isBatchExporting: StateFlow<Boolean> = batchController.exporting
+    val batchMessage: StateFlow<String?> = batchController.message
+
+    fun addBatchGalleryImages(uris: List<Uri>) = batchController.enqueueGallery(uris)
+    fun addBatchAssetImage(name: String) = batchController.enqueueAsset(name)
+    fun removeBatchImage(id: String) = batchController.remove(id)
+    fun clearBatch() = batchController.clear()
+    fun cancelBatch() = batchController.cancel()
+    fun startBatch(method: MethodDto?, parameters: Map<String, String>) =
+        batchController.run(method, parameters)
+    fun retryBatch(method: MethodDto?) = batchController.retry(method)
+    fun exportBatchZip(destination: Uri) = batchController.exportZip(destination)
 
     private val _selectedImageUri = MutableStateFlow<Uri?>(null)
     val selectedImageUri: StateFlow<Uri?> = _selectedImageUri
