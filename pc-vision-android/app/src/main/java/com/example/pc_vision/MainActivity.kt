@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
             val selectedImageUri by viewModel.selectedImageUri.collectAsState()
             val processedBitmap by viewModel.processedBitmap.collectAsState()
             val componentMetrics by viewModel.componentMetrics.collectAsState()
+            val imageAnalysis by viewModel.imageAnalysis.collectAsState()
             val methods by viewModel.catalogMethods.collectAsState()
             val isLoading by viewModel.isLoading.collectAsState()
             val message by viewModel.message.collectAsState()
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 selectedImageUri = selectedImageUri,
                 processedBitmap = processedBitmap,
                 componentMetrics = componentMetrics,
+                imageAnalysis = imageAnalysis,
                 methodCatalog = methods,
                 onProcessDynamicMethod = viewModel::processDynamicMethod,
                 isLoading = isLoading,

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import com.example.pc_vision.network.ComponentMetrics
+import com.example.pc_vision.network.ImageAnalysis
 
 /** Просмотр оригинала/результата, жесты и экспорт. */
 @Composable
@@ -41,6 +42,7 @@ internal fun ResultDesignScreen(
     originalBitmap: Bitmap?,
     processedBitmap: Bitmap?,
     componentMetrics: ComponentMetrics? = null,
+    imageAnalysis: ImageAnalysis? = null,
     isLoading: Boolean,
     isSavingResult: Boolean,
     saveResultMessage: String?,
@@ -191,6 +193,8 @@ internal fun ResultDesignScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+
+        imageAnalysis?.let { ImageAnalyticsPanel(it) }
 
         AnimatedVisibility(visible = !saveResultMessage.isNullOrBlank() || message.isNotBlank() || isSavingResult) {
             StatusCard(

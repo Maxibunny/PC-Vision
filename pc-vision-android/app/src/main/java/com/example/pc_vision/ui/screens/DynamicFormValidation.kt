@@ -101,5 +101,16 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
     if (method.methodId == "watershed_split" && (value("kernel_size") ?: 3.0) % 2.0 != 1.0) {
         errors.add("Watershed: размер ядра должен быть нечётным")
     }
+    if (method.methodId == "fft_band_pass" &&
+        (value("low_percent") ?: 0.0) >= (value("high_percent") ?: 100.0)) {
+        errors.add("FFT: нижняя граница полосы должна быть меньше верхней")
+    }
+    if (method.methodId == "fft_notch_reject") {
+        val x = value("frequency_x") ?: 0.0
+        val y = value("frequency_y") ?: 0.0
+        if (x * x + y * y < 25.0) {
+            errors.add("FFT: частоту нужно выбрать дальше 5% от центра спектра")
+        }
+    }
     return errors.distinct()
 }

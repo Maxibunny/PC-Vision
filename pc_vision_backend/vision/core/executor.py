@@ -28,6 +28,11 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None):
                     "watershed_split": 4_000_000, "color_mask_hsv": 6_000_000}
     if method_id == "grabcut_foreground" and min(image.size) < 16:
         raise InvalidParameters("GrabCut требует стороны изображения не менее 16 пикселей")
+    # NumPy FFT promotes samples to complex128: cap memory and response latency.
+    if method_id.startswith("fft_"):
+        pixel_limits[method_id] = 1_000_000
+    if method_id == "image_statistics":
+        pixel_limits[method_id] = 4_000_000
     maximum = pixel_limits.get(method_id)
     if maximum is not None and image.width * image.height > maximum:
         raise InvalidParameters(f"Метод {method_id}: ограничение {maximum:,} пикселей; уменьшите изображение")

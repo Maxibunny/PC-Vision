@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.pc_vision.network.RetrofitInstance
 import com.example.pc_vision.network.ComponentMetrics
+import com.example.pc_vision.network.ImageAnalysis
 import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.utils.ImageSaver
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _componentMetrics = MutableStateFlow<ComponentMetrics?>(null)
     val componentMetrics: StateFlow<ComponentMetrics?> = _componentMetrics
+
+    private val _imageAnalysis = MutableStateFlow<ImageAnalysis?>(null)
+    val imageAnalysis: StateFlow<ImageAnalysis?> = _imageAnalysis
 
     private var processingJob: Job? = null
     val processedBase64: StateFlow<String?> = _processedBase64
@@ -128,6 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _selectedImageUri.value = Uri.fromFile(copied)
                 _processedBase64.value = null
                 _componentMetrics.value = null
+                _imageAnalysis.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
                 _message.value = "Фото из галереи выбрано"
@@ -159,6 +164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _selectedImageUri.value = Uri.fromFile(tempFile)
                 _processedBase64.value = null
                 _componentMetrics.value = null
+                _imageAnalysis.value = null
                 _processedBitmap.value = null
                 _saveResultMessage.value = null
                 _message.value = "Выбрано: $fileName"
@@ -416,6 +422,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ?: throw IOException("Сервер вернул некорректное изображение")
                 _processedBase64.value = response.processed
                 _componentMetrics.value = response.metrics
+                _imageAnalysis.value = response.analysis
                 _isBackendOnline.value = true
                 _backendStatusMessage.value = "Backend подключен"
                 _message.value = "Готово: ${response.method}"
@@ -425,6 +432,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 _processedBase64.value = null
                 _componentMetrics.value = null
+                _imageAnalysis.value = null
                 _processedBitmap.value = null
                 if (e is IOException) _isBackendOnline.value = false
 
@@ -584,6 +592,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ?: throw IOException("Сервер вернул некорректное изображение")
                 _processedBase64.value = response.processed
                 _componentMetrics.value = response.metrics
+                _imageAnalysis.value = response.analysis
                 _processedBitmap.value = bitmap
                 _isBackendOnline.value = true
                 _message.value = "Готово: ${response.method}"
@@ -592,6 +601,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 _processedBase64.value = null
                 _componentMetrics.value = null
+                _imageAnalysis.value = null
                 _processedBitmap.value = null
                 if (e is IOException) _isBackendOnline.value = false
                 val details = if (e is HttpException) "HTTP ${e.code()}" else e.message.orEmpty()

@@ -11,6 +11,7 @@ from vision.core.executor import UnknownMethod, execute
 from vision.core.image_io import InvalidImage, as_data_uri, read_image
 from vision.core.registry import REGISTRY, InvalidParameters, catalog, validate_parameters
 from vision.methods import segmentation as s06
+from vision.methods import image_analysis as s07_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +49,18 @@ def process_image(request):
         if method_id == "connected_components":
             params = validate_parameters(method_id, supplied)
             metrics = s06.component_metrics(image, **params)
+        if method_id == "image_statistics":
+            try:
+                analysis = s07_analysis.analyze(image)
+            except ValueError as exc:
+                return api_error("NO_OPAQUE_PIXELS", str(exc), 422)
+        else:
+            analysis = None
         return JsonResponse({
+            "analysis": analysis,
             "metrics": metrics,
             "original": as_data_uri(image),
-            "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY")),
+            "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY", "ANALYSIS", "SPECTRUM", "DETAIL")),
             "method": method_id,
             "duration_ms": elapsed,
         })

@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.pc_vision.network.dto.MethodDto
 import com.example.pc_vision.network.ComponentMetrics
+import com.example.pc_vision.network.ImageAnalysis
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 @Composable
@@ -31,6 +32,7 @@ fun PcVisionScreen(
     selectedImageUri: Uri?,
     processedBitmap: Bitmap?,
     componentMetrics: ComponentMetrics? = null,
+    imageAnalysis: ImageAnalysis? = null,
     methodCatalog: List<MethodDto>,
     onProcessDynamicMethod: (String, Map<String, String>) -> Unit,
     isLoading: Boolean,
@@ -500,6 +502,7 @@ fun PcVisionScreen(
                             originalBitmap = originalBitmap,
                             processedBitmap = processedBitmap,
                             componentMetrics = componentMetrics,
+                            imageAnalysis = imageAnalysis,
                             isLoading = isLoading,
                             isSavingResult = isSavingResult,
                             saveResultMessage = saveResultMessage,

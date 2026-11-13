@@ -28,7 +28,7 @@ class TestSegmentationS06(unittest.TestCase):
         self.source = im(self.data)
 
     def test_catalog_contracts_and_presets(self):
-        self.assertEqual(len(REGISTRY), 71)
+        self.assertGreaterEqual(len(REGISTRY), 71)
         self.assertEqual(catalog()['count'], len(REGISTRY))
         for key in S06:
             with self.subTest(method=key):

@@ -59,4 +59,22 @@ class DynamicFormValidationTest {
         assertFalse(formErrors(method, mapOf("min_luma" to "220", "max_luma" to "100")).isEmpty())
     }
 
+    @Test fun fftBandRequiresOrderedCutoffs() {
+        val method = MethodDto(methodId = "fft_band_pass", parameters = listOf(
+            number("low_percent", 1f, 80f), number("high_percent", 2f, 100f)
+        ))
+        assertTrue(formErrors(method, mapOf("low_percent" to "5", "high_percent" to "35")).isEmpty())
+        assertFalse(formErrors(method, mapOf("low_percent" to "50", "high_percent" to "20")).isEmpty())
+        assertFalse(formErrors(method, mapOf("low_percent" to "30", "high_percent" to "30")).isEmpty())
+    }
+
+    @Test fun fftNotchRejectsCenterFrequency() {
+        val method = MethodDto(methodId = "fft_notch_reject", parameters = listOf(
+            number("frequency_x", -90f, 90f), number("frequency_y", -90f, 90f)
+        ))
+        assertTrue(formErrors(method, mapOf("frequency_x" to "35", "frequency_y" to "0")).isEmpty())
+        assertFalse(formErrors(method, mapOf("frequency_x" to "0", "frequency_y" to "0")).isEmpty())
+        assertFalse(formErrors(method, mapOf("frequency_x" to "3", "frequency_y" to "3")).isEmpty())
+    }
+
 }

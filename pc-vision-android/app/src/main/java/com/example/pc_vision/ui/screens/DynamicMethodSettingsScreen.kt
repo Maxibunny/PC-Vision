@@ -128,6 +128,24 @@ fun DynamicMethodSettingsScreen(
                     }
                 }
             }
+            if ("ANALYSIS" in method.outputTypes) {
+                Text("Результат: графики RGB/серой гистограммы и числовые метрики. " +
+                     "Нажмите «График и метрики» на экране результата; изображение не изменяется.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            if ("SPECTRUM" in method.outputTypes) {
+                Text("Результат: амплитудный FFT-спектр, а не фотография. " +
+                     "Нулевой пик скрыт, яркость нормирована по ненулевым отсчётам.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            if ("DETAIL" in method.outputTypes) {
+                Text("Результат: карта частотных деталей. Серый 128 означает ноль; " +
+                     "светлее и темнее — положительные и отрицательные отклонения.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
             if ("OVERLAY" in method.outputTypes) {
                 Text("Результат: контуры поверх исходной фотографии. " +
                      "Сначала объекты выделяются порогом яркости, затем рисуется ограниченное число крупнейших областей.",

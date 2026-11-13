@@ -14,6 +14,7 @@ from vision.methods import (
     grayscale_average, grayscale_weighted, linear_contrast,
 )
 from vision.methods import geometry, tone_color, color_balance, detail_filters, threshold_morph_edges as s05, segmentation as s06
+from vision.methods import image_analysis as s07_analysis, frequency as s07_fft, alpha_tools as s06_alpha
 
 
 @dataclass(frozen=True)
@@ -756,6 +757,92 @@ METHODS = (
         presets=(dict(name_ru="Плотные объекты", parameters=dict(peak_ratio=0.5)),
                  dict(name_ru="Мелкие объекты", parameters=dict(peak_ratio=0.3, kernel_size=3))),
     ),
+    # S06: инструменты уточнения RGBA-канала и визуальной проверки композиции.
+    Method("alpha_refine", "Уточнение альфа-края", "Эрозия/расширение и Gaussian feather альфа-маски PNG.",
+        "Сегментация и маски", s06_alpha.refine_alpha, (
+            select("operation", "Изменить край", "erode", ("none", "erode", "dilate"),
+                   "Эрозия сужает область, расширение включает соседние пиксели.", group="Граница маски"),
+            integer("radius", "Радиус изменения", 1, 0, 8, 1, "В пикселях исходного изображения.", group="Граница маски", unit="px"),
+            f("feather", "Смягчение σ", 0.0, 0, 10, 0.25, "Размытие только альфа-канала.", group="Граница маски", unit="px"),
+        ), version="1.0", result_type="IMAGE", use_cases=("Очистка края после GrabCut и ручной маски",),
+        limitations=("Если альфа-канала нет, результат останется непрозрачным.", "При сильном смягчении возможны полупрозрачные ореолы."),
+        presets=(dict(name_ru="Сузить край", parameters=dict(operation="erode", radius=1, feather=0)),
+                 dict(name_ru="Смягчить", parameters=dict(operation="none", radius=0, feather=1.25))),
+    ),
+    Method("alpha_composite", "Проверить маску на фоне", "Накладывает RGBA на ровный фон с сохранением прозрачного смешивания.",
+        "Сегментация и маски", s06_alpha.alpha_composite, (
+            select("background", "Цвет фона", "white", ("white", "black", "gray"),
+                   "Выводит непрозрачное RGB; исходный альфа-канал при экспорте этой версии не сохраняется."),
+        ), use_cases=("Проверка качества края сегментированного объекта",),
+        limitations=("Экспорт результата — непрозрачное изображение.",),
+    ),
+    # S07: количественная диагностика и визуализация спектра.
+    Method("image_statistics", "Гистограммы и качество", "RGB/серые гистограммы и числовые показатели по непрозрачным пикселям.",
+        "Аналитика изображения", s07_analysis.apply, result_type="ANALYSIS", version="1.0",
+        use_cases=("Проверка пересвета, яркости, контраста, частотных деталей и преобладающих цветов",),
+        limitations=("Оценка резкости — дисперсия Laplacian, не абсолютный показатель фокуса.",
+                     "MAD — оценка высокочастотных отклонений, может включать текстуру.",
+                     "Яркость рассчитана по sRGB-кодированным значениям, не по фотометрической модели.",
+                     "Изображения полностью прозрачные нельзя анализировать."),
+    ),
+    Method("fft_spectrum", "FFT: амплитудный спектр", "Логарифм модуля FFT, центрированный спектр 8-битного серого.",
+        "Частотная обработка", s07_fft.spectrum, (
+            f("percentile", "Контраст спектра (процентиль)", 99.5, 95, 100, 0.1,
+              "Уровень 255 соответствует процентилю ненулевых log(1+|FFT|/N).", group="Нормализация", unit="%"),
+            boolean("window", "Оконная функция Hann", True,
+                    "Уменьшает утечки спектра из-за резких границ кадра.", group="Нормализация"),
+        ), result_type="SPECTRUM", use_cases=("Анализ повторяющихся структур и периодического шума",),
+        limitations=("Нулевая частота (DC) убрана из визуализации; это не исходная фотография.",
+                     "Нормировка зависит от сцены и выбранного процентиля.",
+                     "FFT ограничен одним миллионом пикселей."),
+        presets=(dict(name_ru="Детали спектра", parameters=dict(percentile=99.0, window=True)),
+                 dict(name_ru="Без окна", parameters=dict(percentile=99.5, window=False))),
+    ),
+    Method("fft_low_pass", "FFT: низкие частоты", "Гауссов НЧ-фильтр в частотной области, подавляет мелкие детали.",
+        "Частотная обработка", s07_fft.low_pass, (
+            f("cutoff_percent", "Ширина НЧ", 12, 1, 100, 1,
+              "100% соответствует частоте Найквиста (0,5 цикла/px) по оси; на этой границе H≈0,607.",
+              group="Спектр", unit="%"),
+        ), use_cases=("Исследование крупномасштабных структур, подавление высоких частот",),
+        limitations=("Может давать ореолы на границах при циклическом допущении FFT.",
+                     "Это частотный фильтр sRGB, не алгоритм восстановления.",),
+        presets=(dict(name_ru="Сильное сглаживание", parameters=dict(cutoff_percent=5)),
+                 dict(name_ru="Бережнее", parameters=dict(cutoff_percent=30))),
+    ),
+    Method("fft_high_pass", "FFT: высокие частоты", "Выделяет высокочастотные детали как signed-residual на фоне 128.",
+        "Частотная обработка", s07_fft.high_pass, (
+            f("cutoff_percent", "Срез низких частот", 12, 1, 100, 1, group="Спектр", unit="%"),
+            f("gain", "Контраст деталей", 1.0, 0.1, 4, 0.1, group="Визуализация", unit="×"),
+        ), result_type="DETAIL", use_cases=("Диагностика текстуры, высокочастотных шумов",),
+        limitations=("128 — нулевое отклонение; результат является картой деталей, а не улучшенной фотографией.",
+                     "Усиливает шум вместе с текстурами."),
+    ),
+    Method("fft_band_pass", "FFT: полосовой фильтр", "Полоса частот как карта деталей относительно нейтрального серого 128.",
+        "Частотная обработка", s07_fft.band_pass, (
+            f("low_percent", "Нижняя граница полосы", 5, 1, 80, 1, group="Частотная полоса", unit="%"),
+            f("high_percent", "Верхняя граница полосы", 35, 2, 100, 1, group="Частотная полоса", unit="%"),
+            f("gain", "Контраст деталей", 1.0, 0.1, 4, 0.1, group="Визуализация", unit="×"),
+        ), result_type="DETAIL", use_cases=("Изучение периодических деталей выбранного масштаба",),
+        limitations=("Края полосы плавные Gaussian, а не резкий идеальный обрез.",
+                     "Нужна нижняя граница строго меньше верхней."),
+        presets=(dict(name_ru="Мелкие детали", parameters=dict(low_percent=30, high_percent=80)),
+                 dict(name_ru="Средние масштабы", parameters=dict(low_percent=8, high_percent=35))),
+    ),
+    Method("fft_notch_reject", "FFT: подавление частотной пары", "Парная Gaussian-режекция по ±(fx,fy), для периодического шума.",
+        "Частотная обработка", s07_fft.notch_reject, (
+            f("frequency_x", "Частота X от Найквиста", 35, -90, 90, 1,
+              "Координата пика в FFT, горизонтальная ось, циклы/px относительно 0,5.", group="Пик спектра", unit="%"),
+            f("frequency_y", "Частота Y от Найквиста", 0, -90, 90, 1,
+              "Координата пика в FFT, вертикальная ось.", group="Пик спектра", unit="%"),
+            f("width_percent", "Ширина подавления σ", 3, 0.5, 20, 0.5, group="Подавление", unit="%"),
+            f("strength", "Глубина", 1, 0, 1, 0.05, group="Подавление", unit="×"),
+        ), use_cases=("Удаление известного периодического сигнала на спектре изображения",),
+        limitations=("Координаты пиков выбираются вручную по спектру, интерактивная установка ещё не реализована.",
+                     "Указание неверной частоты может удалить полезную текстуру.",
+                     "Нельзя подавлять нулевую частоту (DC)."),
+        presets=(dict(name_ru="Горизонтальный пик", parameters=dict(frequency_x=35, frequency_y=0)),
+                 dict(name_ru="Вертикальный пик", parameters=dict(frequency_x=0, frequency_y=35))),
+    ),
 )
 
 REGISTRY = {method.method_id: method for method in METHODS}
@@ -819,6 +906,11 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
             raise InvalidParameters("GrabCut: прямоугольник должен иметь площадь и сторону не менее 2%")
     if method_id == "watershed_split" and parameters["kernel_size"] % 2 != 1:
         raise InvalidParameters("Размер ядра watershed должен быть нечётным")
+    if method_id == "fft_band_pass" and parameters["low_percent"] >= parameters["high_percent"]:
+        raise InvalidParameters("FFT: нижняя граница полосы должна быть меньше верхней")
+    if method_id == "fft_notch_reject" and (
+            parameters["frequency_x"] ** 2 + parameters["frequency_y"] ** 2 < 25):
+        raise InvalidParameters("FFT: центр режекции должен быть дальше 5% от нулевой частоты")
     if method_id == "linear_contrast":
         if parameters["contrast_out_min"] >= parameters["contrast_out_max"]:
             raise InvalidParameters("Выходной минимум должен быть меньше максимума")
