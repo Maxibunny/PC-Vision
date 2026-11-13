@@ -13,7 +13,7 @@ from vision.methods import (
     blur, color_correction, flip_horizontal, gamma_correction, gray_world,
     grayscale_average, grayscale_weighted, linear_contrast,
 )
-from vision.methods import geometry, tone_color, color_balance, detail_filters, threshold_morph_edges as s05
+from vision.methods import geometry, tone_color, color_balance, detail_filters, threshold_morph_edges as s05, segmentation as s06
 
 
 @dataclass(frozen=True)
@@ -652,6 +652,110 @@ METHODS = (
                  dict(name_ru="Только крупные", parameters=dict(min_area=500, max_objects=20))),
     ),
 
+    # S06: segmented regions/masks, respecting image and memory limits.
+    Method("connected_components", "Связные компоненты: подсчёт", "Нумерует независимые белые области; API возвращает количество и точные площади в пикселях.",
+        "Сегментация и маски", s06.connected_components, (
+            integer("threshold", "Порог яркости", 127, 0, 255),
+            boolean("invert", "Тёмные объекты на светлом фоне"),
+            integer("min_area", "Минимальная площадь", 25, 1, 1000000, description="Отсекает мелкий шум. Площадь в пикселях, а не геометрическая площадь контура.", unit="px²"),
+            integer("connectivity", "Связность (4 или 8)", 8, 4, 8, 4),
+            integer("max_objects", "Максимум подписанных объектов", 100, 1, 200),
+        ), result_type="OVERLAY", version="1.0", use_cases=("Подсчёт отдельных предметов на контрастном фоне",),
+        limitations=("Соприкасающиеся объекты образуют одну компоненту; числа измеряются в пикселях, не см².",),
+        presets=(dict(name_ru="Белые объекты", parameters=dict(threshold=127, min_area=25)),
+                 dict(name_ru="Тёмные объекты", parameters=dict(threshold=120, invert=True, min_area=100))),
+    ),
+    Method("remove_small_objects", "Очистка маски: удалить мелкие", "Удаляет компоненты меньше заданной площади (белое = объект).",
+        "Сегментация и маски", s06.remove_small_objects, (
+            integer("threshold", "Порог яркости", 127, 0, 255),
+            boolean("invert", "Тёмные объекты"),
+            integer("min_area", "Минимальная площадь", 100, 1, 1000000, unit="px²"),
+            integer("connectivity", "Связность (4 или 8)", 8, 4, 8, 4),
+        ), result_type="MASK", use_cases=("Удаление точечного мусора и мелких островков после бинаризации",),
+        limitations=("Удаляет и реальные объекты ниже выбранного порога площади.",),
+        presets=(dict(name_ru="Мелкий шум", parameters=dict(min_area=25)),
+                 dict(name_ru="Крупные объекты", parameters=dict(min_area=500))),
+    ),
+    Method("fill_holes", "Очистка маски: заполнить отверстия", "Заполняет тёмные отверстия внутри белых объектов, не затрагивая фон по краям.",
+        "Сегментация и маски", s06.fill_holes, (
+            integer("threshold", "Порог яркости", 127, 0, 255),
+            boolean("invert", "Тёмные объекты"),
+            integer("max_hole_area", "Максимальная площадь отверстия", 10000, 1, 1000000, unit="px²"),
+            integer("connectivity", "Связность (4 или 8)", 8, 4, 8, 4),
+        ), result_type="MASK", use_cases=("Подготовка сплошных силуэтов к подсчёту площади",),
+        limitations=("Отверстия, соединённые с внешним фоном, не заполняются.",),
+        presets=(dict(name_ru="Малые отверстия", parameters=dict(max_hole_area=100)),
+                 dict(name_ru="Крупные отверстия", parameters=dict(max_hole_area=100000))),
+    ),
+    Method("color_mask_hsv", "Цветовая маска HSV", "Отбор области по H, S и V, включая диапазон оттенков через ноль для красного.",
+        "Сегментация и маски", s06.color_mask_hsv, (
+            integer("hue_min", "Тон H: начало (0–179)", 0, 0, 179, description="Красный около 0/179; если начало больше конца, диапазон пересекает ноль.", group="Оттенок"),
+            integer("hue_max", "Тон H: конец (0–179)", 179, 0, 179, group="Оттенок"),
+            integer("saturation_min", "Насыщенность: минимум", 60, 0, 255, group="Насыщенность"),
+            integer("saturation_max", "Насыщенность: максимум", 255, 0, 255, group="Насыщенность"),
+            integer("value_min", "Яркость: минимум", 40, 0, 255, group="Яркость"),
+            integer("value_max", "Яркость: максимум", 255, 0, 255, group="Яркость"),
+        ), result_type="MASK", use_cases=("Выделение цветных объектов на фоне другого цвета",),
+        limitations=("HSV относится к кодированному RGB; блики и тени могут выпадать из диапазона.",),
+        presets=(dict(name_ru="Красные объекты", parameters=dict(hue_min=170, hue_max=10, saturation_min=90, value_min=50)),
+                 dict(name_ru="Зелёные объекты", parameters=dict(hue_min=35, hue_max=85, saturation_min=50))),
+    ),
+    Method("kmeans_segmentation", "K-means: цветовые области", "Детерминированная кластеризация RGB по цветам с сохранением размеров и прозрачности.",
+        "Сегментация и маски", s06.kmeans_segmentation, (
+            integer("clusters", "Число цветовых кластеров", 5, 2, 8),
+            integer("max_iterations", "Максимум итераций", 15, 2, 30),
+            integer("max_samples", "Образцов для обучения", 12000, 500, 20000),
+        ), use_cases=("Упрощение цветов, подготовка к выделению областей",),
+        limitations=("K-means разделяет цвета, не смысловые объекты; скорость зависит от разрешения.",),
+        presets=(dict(name_ru="3 цвета", parameters=dict(clusters=3)),
+                 dict(name_ru="8 цветов", parameters=dict(clusters=8))),
+    ),
+    Method("region_growing", "Рост области от точки", "Непрерывная область близкого RGB-цвета, начиная с выбранной точки.",
+        "Сегментация и маски", s06.region_growing, (
+            f("seed_x_percent", "Точка X, %", 50, 0, 100, 0.1, group="Опорная точка"),
+            f("seed_y_percent", "Точка Y, %", 50, 0, 100, 0.1, group="Опорная точка"),
+            integer("tolerance", "Допуск RGB-каналов", 20, 0, 100),
+            integer("connectivity", "Связность (4 или 8)", 8, 4, 8, 4),
+        ), result_type="MASK", use_cases=("Выделение однородной поверхности по нажатию на фото",),
+        limitations=("Сходные по цвету соседние области могут сливаться; сравнение фиксировано относительно опорного пикселя.",),
+        presets=(dict(name_ru="Точно", parameters=dict(tolerance=8)),
+                 dict(name_ru="Широкая область", parameters=dict(tolerance=40))),
+    ),
+    Method("grabcut_foreground", "GrabCut: объект в прямоугольнике", "Итеративное выделение переднего плана с альфа-каналом PNG.",
+        "Сегментация и маски", s06.grabcut_foreground, (
+            f("rect_left", "Прямоугольник: слева, %", 10, 0, 98, 0.1, group="Область объекта"),
+            f("rect_top", "Прямоугольник: сверху, %", 10, 0, 98, 0.1, group="Область объекта"),
+            f("rect_right", "Прямоугольник: справа, %", 90, 2, 100, 0.1, group="Область объекта"),
+            f("rect_bottom", "Прямоугольник: снизу, %", 90, 2, 100, 0.1, group="Область объекта"),
+            integer("iterations", "Число итераций", 3, 1, 5),
+            f("feather_radius", "Смягчение края, σ", 0, 0, 5, 0.25, unit="px"),
+        ), use_cases=("Отделить предмет от контрастного фона без ручной маски",),
+        limitations=("Объект должен целиком находиться внутри прямоугольника; сложные волосы и однотонный фон требуют уточнения маски.",
+                     "Ограничение 1,5 млн пикселей на синхронную обработку."),
+        presets=(dict(name_ru="Предмет", parameters=dict(iterations=3, feather_radius=0)),
+                 dict(name_ru="Мягкий край", parameters=dict(iterations=4, feather_radius=1.25))),
+    ),
+    Method("brightness_alpha", "Прозрачность по яркости", "Удаляет тёмный или светлый фон по яркости; экспорт RGBA PNG.",
+        "Сегментация и маски", s06.brightness_alpha, (
+            integer("threshold", "Порог яркости", 127, 0, 255),
+            integer("softness", "Плавность перехода", 15, 0, 100),
+            boolean("invert", "Удалить светлый фон"),
+        ), use_cases=("Прозрачность для сканов с контрастным фоном и однотонных иконок",),
+        limitations=("Это яркостная маска, не интеллектуальное удаление фона; схожая яркость объекта тоже станет прозрачной.",),
+        presets=(dict(name_ru="Чёрный фон", parameters=dict(threshold=70, softness=10)),
+                 dict(name_ru="Белый фон", parameters=dict(threshold=190, softness=15, invert=True))),
+    ),
+    Method("watershed_split", "Watershed: разделение соседних", "Разделяет соприкасающиеся яркие области маркерами расстояний; красные линии — границы.",
+        "Сегментация и маски", s06.watershed_split, (
+            integer("threshold", "Порог яркости", 127, 0, 255),
+            boolean("invert", "Тёмные объекты"),
+            f("peak_ratio", "Порог уверенного центра", 0.4, 0.1, 0.8, 0.05),
+            integer("kernel_size", "Морфологическое ядро", 3, 3, 9, 2),
+        ), result_type="OVERLAY", use_cases=("Разделение соседних круглых объектов после бинаризации",),
+        limitations=("Касания и шум могут создавать ложные области; это не обученная сегментационная модель.",),
+        presets=(dict(name_ru="Плотные объекты", parameters=dict(peak_ratio=0.5)),
+                 dict(name_ru="Мелкие объекты", parameters=dict(peak_ratio=0.3, kernel_size=3))),
+    ),
 )
 
 REGISTRY = {method.method_id: method for method in METHODS}
@@ -700,6 +804,21 @@ def validate_parameters(method_id: str, supplied: dict) -> dict:
             raise InvalidParameters("aperture_size: ядро Canny должно быть нечётным")
         if parameters["low_threshold"] >= parameters["high_threshold"]:
             raise InvalidParameters("Нижний порог Canny должен быть меньше верхнего")
+    if method_id in ("connected_components", "remove_small_objects", "fill_holes", "region_growing"):
+        if parameters["connectivity"] not in (4, 8):
+            raise InvalidParameters("connectivity: допустимы только 4 или 8")
+    if method_id == "color_mask_hsv":
+        if (parameters["saturation_min"] > parameters["saturation_max"] or
+                parameters["value_min"] > parameters["value_max"]):
+            raise InvalidParameters("HSV: минимум S/V не может превышать максимум")
+    if method_id == "grabcut_foreground":
+        if (parameters["rect_left"] >= parameters["rect_right"] or
+                parameters["rect_top"] >= parameters["rect_bottom"] or
+                parameters["rect_right"] - parameters["rect_left"] < 2 or
+                parameters["rect_bottom"] - parameters["rect_top"] < 2):
+            raise InvalidParameters("GrabCut: прямоугольник должен иметь площадь и сторону не менее 2%")
+    if method_id == "watershed_split" and parameters["kernel_size"] % 2 != 1:
+        raise InvalidParameters("Размер ядра watershed должен быть нечётным")
     if method_id == "linear_contrast":
         if parameters["contrast_out_min"] >= parameters["contrast_out_max"]:
             raise InvalidParameters("Выходной минимум должен быть меньше максимума")

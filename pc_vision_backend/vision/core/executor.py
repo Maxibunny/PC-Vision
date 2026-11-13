@@ -21,6 +21,16 @@ def execute(image: Image.Image, method_id: str, supplied: dict | None = None):
     # before filtering. Limit synchronous contour requests independently.
     if method_id in ("contour_boxes", "contour_hulls") and image.width * image.height > 4_000_000:
         raise InvalidParameters("Поиск контуров ограничен 4 млн пикселей; уменьшите изображение")
+    # Segmentation allocates multiple OpenCV/NumPy image-sized buffers.
+    pixel_limits = {"kmeans_segmentation": 2_000_000, "grabcut_foreground": 1_500_000,
+                    "connected_components": 4_000_000, "remove_small_objects": 4_000_000,
+                    "fill_holes": 4_000_000, "region_growing": 4_000_000,
+                    "watershed_split": 4_000_000, "color_mask_hsv": 6_000_000}
+    if method_id == "grabcut_foreground" and min(image.size) < 16:
+        raise InvalidParameters("GrabCut требует стороны изображения не менее 16 пикселей")
+    maximum = pixel_limits.get(method_id)
+    if maximum is not None and image.width * image.height > maximum:
+        raise InvalidParameters(f"Метод {method_id}: ограничение {maximum:,} пикселей; уменьшите изображение")
     # Прогнозируем размер ДО затратного ресайза/поворота и выделения памяти.
     width, height = image.size
     if method_id == "scale":

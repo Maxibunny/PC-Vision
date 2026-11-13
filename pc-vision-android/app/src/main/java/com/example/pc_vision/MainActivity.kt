@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val selectedImageUri by viewModel.selectedImageUri.collectAsState()
             val processedBitmap by viewModel.processedBitmap.collectAsState()
+            val componentMetrics by viewModel.componentMetrics.collectAsState()
             val methods by viewModel.catalogMethods.collectAsState()
             val isLoading by viewModel.isLoading.collectAsState()
             val message by viewModel.message.collectAsState()
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
             PcVisionScreen(
                 selectedImageUri = selectedImageUri,
                 processedBitmap = processedBitmap,
+                componentMetrics = componentMetrics,
                 methodCatalog = methods,
                 onProcessDynamicMethod = viewModel::processDynamicMethod,
                 isLoading = isLoading,

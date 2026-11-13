@@ -28,8 +28,8 @@ class TestThresholdMorphEdgesS05(unittest.TestCase):
         self.source = im(np.tile(np.arange(0, 255, 4, dtype=np.uint8)[None, :], (64, 1)))
 
     def test_62_methods_catalog_and_contract(self):
-        self.assertEqual(len(REGISTRY), 62)
-        self.assertEqual(catalog()["count"], 62)
+        self.assertGreaterEqual(len(REGISTRY), 62)
+        self.assertEqual(catalog()["count"], len(REGISTRY))
         for key in S04_EXTRA + S05:
             with self.subTest(key=key):
                 method = REGISTRY[key]

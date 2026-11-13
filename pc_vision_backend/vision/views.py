@@ -9,7 +9,8 @@ from django.views.decorators.http import require_GET
 
 from vision.core.executor import UnknownMethod, execute
 from vision.core.image_io import InvalidImage, as_data_uri, read_image
-from vision.core.registry import REGISTRY, InvalidParameters, catalog
+from vision.core.registry import REGISTRY, InvalidParameters, catalog, validate_parameters
+from vision.methods import segmentation as s06
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,12 @@ def process_image(request):
         start = time.monotonic()
         processed = execute(image, method_id, supplied)
         elapsed = round((time.monotonic() - start) * 1000)
+        metrics = None
+        if method_id == "connected_components":
+            params = validate_parameters(method_id, supplied)
+            metrics = s06.component_metrics(image, **params)
         return JsonResponse({
+            "metrics": metrics,
             "original": as_data_uri(image),
             "processed": as_data_uri(processed, force_png=REGISTRY[method_id].result_type in ("MASK", "OVERLAY")),
             "method": method_id,

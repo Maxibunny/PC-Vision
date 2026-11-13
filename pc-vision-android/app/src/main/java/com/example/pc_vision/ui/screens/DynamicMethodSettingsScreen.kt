@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import java.util.Locale
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +49,29 @@ fun DynamicMethodSettingsScreen(
 ) {
     val errors = formErrors(method, values)
     var pickingNeutral by remember(method.methodId) { mutableStateOf(false) }
+    var pickingGeometry by remember(method.methodId) { mutableStateOf(false) }
+    val needsPoint = method.methodId == "region_growing"
+    val needsRectangle = method.methodId == "grabcut_foreground"
+    if (pickingGeometry && originalBitmap != null && (needsPoint || needsRectangle)) {
+        SegmentationGeometryPickerDialog(
+            bitmap = originalBitmap,
+            rectangle = needsRectangle,
+            onDismiss = { pickingGeometry = false },
+            onPick = { a, b ->
+                fun fmt(v: Float) = String.format(Locale.US, "%.2f", v)
+                if (needsPoint) {
+                    onChange("seed_x_percent", fmt(a.x))
+                    onChange("seed_y_percent", fmt(a.y))
+                } else if (b != null) {
+                    onChange("rect_left", fmt(minOf(a.x, b.x)))
+                    onChange("rect_top", fmt(minOf(a.y, b.y)))
+                    onChange("rect_right", fmt(maxOf(a.x, b.x)))
+                    onChange("rect_bottom", fmt(maxOf(a.y, b.y)))
+                }
+                pickingGeometry = false
+            }
+        )
+    }
     if (pickingNeutral && originalBitmap != null) {
         PixelPickerDialog(
             bitmap = originalBitmap,
@@ -71,6 +96,24 @@ fun DynamicMethodSettingsScreen(
             Text(method.descriptionRu, style = MaterialTheme.typography.bodyMedium)
             Text(method.category, style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
+
+            if ((needsPoint || needsRectangle) && originalBitmap != null) {
+                OutlinedButton(onClick = { pickingGeometry = true }, enabled = !loading,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (needsPoint) "Выбрать точку на фотографии" else "Выделить прямоугольник на фотографии")
+                }
+                Text("Координаты задаются в процентах от оригинала и не зависят от масштаба предпросмотра.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (method.methodId == "connected_components") {
+                Text("После обработки на экране результата появится количество объектов и площади в пикселях.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (method.methodId == "grabcut_foreground" || method.methodId == "brightness_alpha") {
+                Text("Результат: PNG с прозрачностью. Качество зависит от контраста фона и объекта.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary)
+            }
 
             if ("MASK" in method.outputTypes) {
                 Card(colors = CardDefaults.cardColors(

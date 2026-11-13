@@ -84,5 +84,22 @@ internal fun formErrors(method: MethodDto, values: Map<String, String>): List<St
          (value("output_black") ?: 0.0) >= (value("output_white") ?: 255.0))) {
         errors.add("Уровни: чёрная точка должна быть меньше белой")
     }
+    if (method.methodId in setOf("connected_components", "remove_small_objects", "fill_holes", "region_growing") &&
+        value("connectivity") !in setOf(4.0, 8.0)) {
+        errors.add("Связность компонентов должна быть 4 или 8")
+    }
+    if (method.methodId == "color_mask_hsv" &&
+        ((value("saturation_min") ?: 0.0) > (value("saturation_max") ?: 255.0) ||
+         (value("value_min") ?: 0.0) > (value("value_max") ?: 255.0))) {
+        errors.add("HSV: нижний предел S/V должен быть не выше верхнего")
+    }
+    if (method.methodId == "grabcut_foreground" &&
+        ((value("rect_left") ?: 0.0) + 2 > (value("rect_right") ?: 100.0) ||
+         (value("rect_top") ?: 0.0) + 2 > (value("rect_bottom") ?: 100.0))) {
+        errors.add("GrabCut: минимальный размер прямоугольника — 2% по каждой оси")
+    }
+    if (method.methodId == "watershed_split" && (value("kernel_size") ?: 3.0) % 2.0 != 1.0) {
+        errors.add("Watershed: размер ядра должен быть нечётным")
+    }
     return errors.distinct()
 }

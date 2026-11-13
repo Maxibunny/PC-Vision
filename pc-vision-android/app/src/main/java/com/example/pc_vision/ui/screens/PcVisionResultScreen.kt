@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import com.example.pc_vision.network.ComponentMetrics
 
 /** Просмотр оригинала/результата, жесты и экспорт. */
 @Composable
@@ -39,6 +40,7 @@ internal fun ResultDesignScreen(
     title: String,
     originalBitmap: Bitmap?,
     processedBitmap: Bitmap?,
+    componentMetrics: ComponentMetrics? = null,
     isLoading: Boolean,
     isSavingResult: Boolean,
     saveResultMessage: String?,
@@ -178,6 +180,17 @@ internal fun ResultDesignScreen(
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center
         )
+
+        componentMetrics?.let { stats ->
+            Text(
+                text = "Найдено объектов: ${stats.count} · показано: ${stats.shownCount}\n" +
+                    "Суммарная площадь: ${stats.totalAreaPx} px² · крупнейший: ${stats.largestAreaPx} px²\n" +
+                    "Измерения по пикселям; без калибровки это не см².",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         AnimatedVisibility(visible = !saveResultMessage.isNullOrBlank() || message.isNotBlank() || isSavingResult) {
             StatusCard(

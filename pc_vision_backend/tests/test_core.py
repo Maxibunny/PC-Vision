@@ -40,7 +40,9 @@ class TestCore(unittest.TestCase):
     def test_every_method_runs_and_produces_image(self):
         for method in METHODS:
             with self.subTest(method=method.method_id):
-                output = execute(self.image, method.method_id)
+                # GrabCut needs a meaningful interior rectangle and image dimensions.
+                sample = self.image.resize((64, 64)) if method.method_id == "grabcut_foreground" else self.image
+                output = execute(sample, method.method_id)
                 self.assertIsInstance(output, Image.Image)
                 self.assertGreater(output.width, 0)
                 self.assertGreater(output.height, 0)
