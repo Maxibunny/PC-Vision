@@ -21,6 +21,16 @@ object RetrofitInstance {
         .addInterceptor(logging)
         .build()
 
+    // Local VLM can be slower than an ordinary CV operation. Keep the main API timeout intact.
+    val aiApi: VisionApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(client.newBuilder().readTimeout(150, TimeUnit.SECONDS).build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(VisionApiService::class.java)
+    }
+
     val api: VisionApiService by lazy {
         Retrofit.Builder()
             .baseUrl(BASE_URL)

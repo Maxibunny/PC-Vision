@@ -25,6 +25,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +51,17 @@ import com.example.pc_vision.batch.ServerBatchCoordinator
 import com.example.pc_vision.network.ServerBatchDto
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val ai = com.example.pc_vision.ai.AiChatCoordinator(application, viewModelScope)
+    val aiTurns = ai.messages
+    val aiBusy = ai.busy
+    val aiStatus = ai.status
+    val aiNotice = ai.notice
+    fun checkAiStatus() = ai.refreshStatus()
+    fun sendAiPrompt(prompt: String) = ai.send(prompt, _selectedImageUri.value, _secondImageUri.value)
+    fun clearAiChat() = ai.clear()
+    fun cancelAiRequest() = ai.cancel()
+
 
     private val archive = LocalHistoryStore(application)
     private var currentSessionId: String = UUID.randomUUID().toString()
@@ -163,6 +176,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         checkBackendHealth()
+        viewModelScope.launch {
+            var previous: Pair<Uri?, Uri?>? = null
+            combine(_selectedImageUri, _secondImageUri) { a, b -> a to b }.collect { pair ->
+                if (previous != null && previous != pair) ai.resetForImageChange()
+                previous = pair
+            }
+        }
         viewModelScope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) { archive.versions() to archive.presets() }

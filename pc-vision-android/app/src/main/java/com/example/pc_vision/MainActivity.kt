@@ -68,6 +68,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            val aiTurns by viewModel.aiTurns.collectAsState()
+            val aiBusy by viewModel.aiBusy.collectAsState()
+            val aiStatus by viewModel.aiStatus.collectAsState()
+            val aiNotice by viewModel.aiNotice.collectAsState()
             val selectedImageUri by viewModel.selectedImageUri.collectAsState()
             val secondImageUri by viewModel.secondImageUri.collectAsState()
             val secondImageSource by viewModel.secondImageSource.collectAsState()
@@ -102,6 +106,14 @@ class MainActivity : ComponentActivity() {
 
 
             PcVisionScreen(
+                aiTurns = aiTurns,
+                aiBusy = aiBusy,
+                aiStatus = aiStatus,
+                aiNotice = aiNotice,
+                onAiRefresh = viewModel::checkAiStatus,
+                onAiSend = viewModel::sendAiPrompt,
+                onAiClear = viewModel::clearAiChat,
+                onAiCancel = viewModel::cancelAiRequest,
                 selectedImageUri = selectedImageUri,
                 secondImageUri = secondImageUri,
                 secondImageSource = secondImageSource,

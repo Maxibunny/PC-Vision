@@ -1,8 +1,11 @@
 from django.urls import path
 from .views import health, methods_catalog, process_image
 from . import batch_views
+from .ai import views as ai_views
 
 urlpatterns = [
+    path("ai/status/", ai_views.ai_status),
+    path("ai/chat/", ai_views.ai_chat),
     path("batches/", batch_views.create),
     path("batches/<uuid:job_id>/", batch_views.detail),
     path("batches/<uuid:job_id>/cancel/", batch_views.cancel),

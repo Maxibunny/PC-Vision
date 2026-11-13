@@ -34,11 +34,21 @@ import com.example.pc_vision.network.FeatureMetrics
 import com.example.pc_vision.network.DocumentResult
 import com.example.pc_vision.network.OcrResult
 import com.example.pc_vision.network.PipelineStep
+import com.example.pc_vision.network.AiStatusDto
+import com.example.pc_vision.ai.AiChatTurn
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 private enum class AssetPickerTarget { PHOTO_A, PHOTO_B, BATCH }
 @Composable
 fun PcVisionScreen(
+    aiTurns: List<AiChatTurn> = emptyList(),
+    aiBusy: Boolean = false,
+    aiStatus: AiStatusDto? = null,
+    aiNotice: String = "",
+    onAiRefresh: () -> Unit = {},
+    onAiSend: (String) -> Unit = {},
+    onAiClear: () -> Unit = {},
+    onAiCancel: () -> Unit = {},
     selectedImageUri: Uri?,
     secondImageUri: Uri?,
     secondImageSource: String?,
@@ -377,6 +387,10 @@ fun PcVisionScreen(
                             onPickGalleryImage = onPickGalleryImage,
                             onOpenHistory = { step = VisionScreenStep.History },
                             onOpenBatch = { step = VisionScreenStep.Batch },
+                            onOpenAi = {
+                                onAiRefresh()
+                                step = VisionScreenStep.AiChat
+                            },
                             onOpenGroup = { group ->
                                 selectedGroup = group
                                 step = VisionScreenStep.Methods
@@ -592,6 +606,27 @@ fun PcVisionScreen(
                                 onClearSecondGalleryImage = onClearSecondGalleryImage
                             )
                         }
+                    }
+
+                    VisionScreenStep.AiChat -> {
+                        S14AiChatScreen(
+                            photo = originalBitmap,
+                            photoB = secondPreview,
+                            hasImage = selectedImageUri != null,
+                            hasSecondImage = secondImageUri != null,
+                            onPickBGallery = onPickSecondGalleryImage,
+                            onPickBAsset = { assetPickerTarget = AssetPickerTarget.PHOTO_B },
+                            onClearB = onClearSecondGalleryImage,
+                            turns = aiTurns,
+                            busy = aiBusy,
+                            status = aiStatus,
+                            notice = aiNotice,
+                            onSend = onAiSend,
+                            onClear = onAiClear,
+                            onCancel = onAiCancel,
+                            onRefresh = onAiRefresh,
+                            onBack = { step = VisionScreenStep.Main }
+                        )
                     }
 
                     VisionScreenStep.Batch -> {

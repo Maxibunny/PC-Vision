@@ -31,6 +31,7 @@ internal fun MainDesignScreen(
     onPickGalleryImage: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenBatch: () -> Unit,
+    onOpenAi: () -> Unit,
     onOpenGroup: (DesignMethodGroup) -> Unit
 ) {
     Column(
@@ -81,6 +82,9 @@ internal fun MainDesignScreen(
 
         FilledTonalButton(onClick = onOpenBatch, modifier = Modifier.fillMaxWidth()) {
             Text("Пакетная обработка · несколько фото · ZIP")
+        }
+        FilledTonalButton(onClick = onOpenAi, modifier = Modifier.fillMaxWidth()) {
+            Text("AI-ассистент · описание и рекомендации по фото")
         }
 
         AnimatedVisibility(visible = message.isNotBlank() || isLoading) {

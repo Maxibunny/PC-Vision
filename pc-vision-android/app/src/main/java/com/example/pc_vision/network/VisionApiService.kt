@@ -14,6 +14,19 @@ import retrofit2.http.Streaming
 
 interface VisionApiService {
 
+    @GET("api/ai/status/")
+    suspend fun aiStatus(): AiStatusDto
+
+    @Multipart
+    @POST("api/ai/chat/")
+    suspend fun aiChat(
+        @Part image: MultipartBody.Part,
+        @Part("prompt") prompt: RequestBody,
+        @Part("history") history: RequestBody,
+        @Part referenceImage: MultipartBody.Part? = null
+    ): AiResponseDto
+
+
     @Multipart
     @POST("api/batches/")
     suspend fun createServerBatch(
