@@ -11,3 +11,6 @@ media/
 
 # S11: personal photos and queued results must not go into Git
 pcvision_media/
+
+# S12: private MCP upload/result store (never commit user photos)
+pcvision_mcp_private/

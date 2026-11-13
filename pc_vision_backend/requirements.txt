@@ -8,3 +8,5 @@ pydantic>=2.8,<3
 opencv-python-headless>=4.13,<5
 # Tesseract executable and language traineddata are installed separately.
 pytesseract>=0.3.13,<1
+# S12 local MCP proof of concept. Standalone FastMCP, not the legacy in-SDK alias.
+fastmcp==4.1.8

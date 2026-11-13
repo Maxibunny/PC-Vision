@@ -36,6 +36,18 @@ if errorlevel 1 (
     echo [ERROR] One or more required Python packages are still unavailable.
     goto :failed_in_backend
 )
+rem MCP is optional for the REST app; missing it must not prevent Django from starting.
+rem Old launchers checked only Django/CV dependencies, so fastmcp could remain absent.
+"%VENV_PY%" -c "from fastmcp import FastMCP, Client" >nul 2>&1
+if errorlevel 1 (
+    echo [PC Vision] FastMCP not available. Installing MCP dependencies...
+    "%VENV_PY%" -m pip install "fastmcp==4.1.8"
+    if errorlevel 1 (
+        echo [WARN] FastMCP install failed. Django will continue without MCP.
+        echo [WARN] To retry: cd /d "%BACKEND%"
+        echo [WARN] Then run: .venv\Scripts\python.exe -m pip install "fastmcp==4.1.8"
+    )
+)
 echo [PC Vision] Checking Django configuration...
 "%VENV_PY%" manage.py check
 if errorlevel 1 goto :failed_in_backend
