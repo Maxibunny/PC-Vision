@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.pc_vision.ai.AiChatTurn
 import com.example.pc_vision.network.AiStatusDto
+import com.example.pc_vision.network.AiAgentPlanDto
 
 /** S14 is image question answering only. S15 will add MCP tool execution. */
 @Composable
@@ -37,7 +38,10 @@ internal fun S14AiChatScreen(
     turns: List<AiChatTurn>, busy: Boolean,
     status: AiStatusDto?, notice: String,
     onSend: (String) -> Unit, onClear: () -> Unit, onCancel: () -> Unit,
-    onRefresh: () -> Unit, onBack: () -> Unit
+    onRefresh: () -> Unit, onBack: () -> Unit,
+    agentPlan: AiAgentPlanDto? = null, agentBusy: Boolean = false, agentNotice: String = "",
+    onAgentPropose: (String) -> Unit = {}, onAgentExecute: () -> Unit = {},
+    onAgentCancel: () -> Unit = {}
 ) {
     var prompt by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -53,7 +57,7 @@ internal fun S14AiChatScreen(
             OutlinedButton(onClick = onBack) { Text("Назад") }
             Text("AI-ассистент", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
-        Text("S14 · Модель описывает фото и предлагает действия. CV-методы автоматически не запускаются.",
+        Text("S14: консультация по фото. S15: выбор CV-метода и выполнение только после подтверждения.",
             style = MaterialTheme.typography.bodySmall)
         if (photo != null) {
             Image(bitmap = photo.asImageBitmap(), contentDescription = "Фото A для AI-анализа",
@@ -93,6 +97,10 @@ internal fun S14AiChatScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
+            item {
+                S15AgentPanel(hasImage, agentPlan, agentBusy || busy, agentNotice,
+                    onAgentPropose, onAgentExecute, onAgentCancel)
+            }
             if (turns.isEmpty()) item {
                 Text("Пример: «Опиши изображение. Какие дефекты качества заметны? Какие методы PC Vision стоит попробовать?»",
                     style = MaterialTheme.typography.bodyMedium)
@@ -115,11 +123,11 @@ internal fun S14AiChatScreen(
             onValueChange = { if (it.length <= 2500) prompt = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Вопрос о фотографии") },
-            minLines = 2, maxLines = 4, enabled = !busy
+            minLines = 2, maxLines = 4, enabled = !busy && !agentBusy
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onSend(prompt); prompt = "" },
-                enabled = hasImage && !busy && prompt.isNotBlank(), modifier = Modifier.weight(1f)) {
+                enabled = hasImage && !busy && !agentBusy && prompt.isNotBlank(), modifier = Modifier.weight(1f)) {
                 Text(if (busy) "Анализ..." else "Отправить")
             }
             if (busy) {

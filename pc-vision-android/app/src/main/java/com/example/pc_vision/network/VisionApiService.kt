@@ -14,6 +14,22 @@ import retrofit2.http.Streaming
 
 interface VisionApiService {
 
+    @Multipart
+    @POST("api/ai/agent/plan/")
+    suspend fun agentPlan(
+        @Part image: MultipartBody.Part,
+        @Part("prompt") prompt: RequestBody,
+        @Part referenceImage: MultipartBody.Part? = null
+    ): AiAgentPlanDto
+
+    @Multipart
+    @POST("api/ai/agent/execute/")
+    suspend fun agentExecute(
+        @Part image: MultipartBody.Part,
+        @Part("plan_token") planToken: RequestBody,
+        @Part referenceImage: MultipartBody.Part? = null
+    ): AiAgentResultDto
+
     @GET("api/ai/status/")
     suspend fun aiStatus(): AiStatusDto
 

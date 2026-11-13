@@ -2,8 +2,11 @@ from django.urls import path
 from .views import health, methods_catalog, process_image
 from . import batch_views
 from .ai import views as ai_views
+from .ai import agent_views
 
 urlpatterns = [
+    path("ai/agent/plan/", agent_views.agent_plan),
+    path("ai/agent/execute/", agent_views.agent_execute),
     path("ai/status/", ai_views.ai_status),
     path("ai/chat/", ai_views.ai_chat),
     path("batches/", batch_views.create),

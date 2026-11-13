@@ -72,6 +72,9 @@ class MainActivity : ComponentActivity() {
             val aiBusy by viewModel.aiBusy.collectAsState()
             val aiStatus by viewModel.aiStatus.collectAsState()
             val aiNotice by viewModel.aiNotice.collectAsState()
+            val agentPlan by viewModel.agentPlan.collectAsState()
+            val agentBusy by viewModel.agentBusy.collectAsState()
+            val agentNotice by viewModel.agentNotice.collectAsState()
             val selectedImageUri by viewModel.selectedImageUri.collectAsState()
             val secondImageUri by viewModel.secondImageUri.collectAsState()
             val secondImageSource by viewModel.secondImageSource.collectAsState()
@@ -114,6 +117,12 @@ class MainActivity : ComponentActivity() {
                 onAiSend = viewModel::sendAiPrompt,
                 onAiClear = viewModel::clearAiChat,
                 onAiCancel = viewModel::cancelAiRequest,
+                agentPlan = agentPlan,
+                agentBusy = agentBusy,
+                agentNotice = agentNotice,
+                onAgentPropose = viewModel::proposeAiAction,
+                onAgentExecute = viewModel::applyAiAction,
+                onAgentCancel = viewModel::cancelAiAction,
                 selectedImageUri = selectedImageUri,
                 secondImageUri = secondImageUri,
                 secondImageSource = secondImageSource,

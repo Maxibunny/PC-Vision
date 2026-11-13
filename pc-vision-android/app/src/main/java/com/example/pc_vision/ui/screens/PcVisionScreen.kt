@@ -36,6 +36,7 @@ import com.example.pc_vision.network.OcrResult
 import com.example.pc_vision.network.PipelineStep
 import com.example.pc_vision.network.AiStatusDto
 import com.example.pc_vision.ai.AiChatTurn
+import com.example.pc_vision.network.AiAgentPlanDto
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 private enum class AssetPickerTarget { PHOTO_A, PHOTO_B, BATCH }
@@ -49,6 +50,12 @@ fun PcVisionScreen(
     onAiSend: (String) -> Unit = {},
     onAiClear: () -> Unit = {},
     onAiCancel: () -> Unit = {},
+    agentPlan: AiAgentPlanDto? = null,
+    agentBusy: Boolean = false,
+    agentNotice: String = "",
+    onAgentPropose: (String) -> Unit = {},
+    onAgentExecute: () -> Unit = {},
+    onAgentCancel: () -> Unit = {},
     selectedImageUri: Uri?,
     secondImageUri: Uri?,
     secondImageSource: String?,
@@ -625,6 +632,12 @@ fun PcVisionScreen(
                             onClear = onAiClear,
                             onCancel = onAiCancel,
                             onRefresh = onAiRefresh,
+                            agentPlan = agentPlan,
+                            agentBusy = agentBusy,
+                            agentNotice = agentNotice,
+                            onAgentPropose = onAgentPropose,
+                            onAgentExecute = onAgentExecute,
+                            onAgentCancel = onAgentCancel,
                             onBack = { step = VisionScreenStep.Main }
                         )
                     }

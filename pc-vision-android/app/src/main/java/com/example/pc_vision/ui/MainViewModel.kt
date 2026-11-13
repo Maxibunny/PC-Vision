@@ -61,6 +61,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sendAiPrompt(prompt: String) = ai.send(prompt, _selectedImageUri.value, _secondImageUri.value)
     fun clearAiChat() = ai.clear()
     fun cancelAiRequest() = ai.cancel()
+    // S15: independent plan/approval state; S14 informational chat remains unchanged.
+    private val agent = com.example.pc_vision.ai.AiAgentCoordinator(application, viewModelScope) { result, uri, proposal ->
+        val bitmap = withContext(Dispatchers.Default) { decodeBase64ToBitmap(result.resultImage) }
+            ?: throw IOException("MCP вернул повреждённое изображение")
+        clearResultMetadata()
+        _processedBase64.value = result.resultImage
+        restoredPng = result.resultImage.startsWith("data:image/png;", ignoreCase = true)
+        val parameters = proposal.parameters.mapValues { (_, v) -> v.toString() }
+        val saved = tryArchive(uri, proposal.methodId, parameters, result.resultImage)
+        _message.value = "AI через MCP: ${proposal.nameRu}" +
+            (if (saved) " · версия в истории" else " · история не сохранена") +
+            (if (result.downscaled) " · уменьшено до ${result.workingSize.joinToString("×")}" else "")
+        _processedBitmap.value = bitmap
+    }
+    val agentPlan = agent.plan
+    val agentBusy = agent.busy
+    val agentNotice = agent.message
+    fun proposeAiAction(prompt: String) = agent.propose(prompt, _selectedImageUri.value, _secondImageUri.value)
+    fun applyAiAction() = agent.execute()
+    fun cancelAiAction() = agent.cancel()
 
 
     private val archive = LocalHistoryStore(application)
@@ -179,7 +199,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var previous: Pair<Uri?, Uri?>? = null
             combine(_selectedImageUri, _secondImageUri) { a, b -> a to b }.collect { pair ->
-                if (previous != null && previous != pair) ai.resetForImageChange()
+                if (previous != null && previous != pair) {
+                    ai.resetForImageChange()
+                    agent.resetForImageChange()
+                }
                 previous = pair
             }
         }
