@@ -30,3 +30,10 @@
 # Local worker lock and final audit output (do not commit)
 **/.pcvision_batch_worker.lock
 **/PCVISION_FINAL_AUDIT.json
+
+# Local report from one-time cleanup tool
+**/PCVISION_CLEANUP_REPORT_*.txt
+
+# Private user-generated images and server batch results (do not push to GitHub)
+/pc_vision_backend/pcvision_mcp_private/
+/pc_vision_backend/pcvision_media/
