@@ -31,6 +31,17 @@ object RetrofitInstance {
             .create(VisionApiService::class.java)
     }
 
+    // S16: each step can include local VLM comparison (two images).
+    // Separate longer timeout, leaving regular CV and S14/S15 timeouts unchanged.
+    val workflowApi: VisionApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(client.newBuilder().readTimeout(360, TimeUnit.SECONDS).build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(VisionApiService::class.java)
+    }
+
     val api: VisionApiService by lazy {
         Retrofit.Builder()
             .baseUrl(BASE_URL)

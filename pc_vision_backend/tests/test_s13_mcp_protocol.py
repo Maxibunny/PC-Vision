@@ -36,9 +36,9 @@ class S13MCPProtocolTests(unittest.TestCase):
                         self.assertEqual({f"cv_{key}" for key in REGISTRY},
                                          {key for key in tools if key.startswith("cv_") and key != "apply_cv_method"})
                         self.assertEqual(len(tools), 124)
-                        self.assertEqual(set(tools["cv_compare_quality"].inputSchema["required"]),
+                        self.assertEqual(set(tools["cv_compare_quality"].input_schema["required"]),
                                          {"image_id", "reference_image_id"})
-                        self.assertIn("maximum", tools["cv_resize"].inputSchema["properties"]["width"])
+                        self.assertIn("maximum", tools["cv_resize"].input_schema["properties"]["width"])
                         raw = io.BytesIO()
                         Image.new("RGB", (96, 96), (210, 30, 45)).save(raw, format="PNG")
                         uploaded = await client.call_tool("ingest_image", {

@@ -39,7 +39,7 @@ class MCPProtocolTests(unittest.TestCase):
                 names = {tool.name for tool in tools}
                 self.assertTrue({"cv_blur", "cv_canny_edges", "cv_gray_world", "ingest_image"} <= names)
                 for item in tools:
-                    self.assertTrue(item.inputSchema)
+                    self.assertTrue(item.input_schema)
                     self.assertTrue(item.description)
                 raw = sample_png()
                 reply = await client.call_tool("ingest_image", {

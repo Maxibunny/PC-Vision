@@ -33,10 +33,10 @@ async def run(url: str | None = None) -> None:
                                   f"extra={sorted(names - required)}")
         assert len(tools) == 124, f"Expected 117 CV tools + 7 utilities, got {len(tools)}"
         by_name = {tool.name: tool for tool in tools}
-        assert set(by_name["cv_compare_quality"].inputSchema["required"]) == {
+        assert set(by_name["cv_compare_quality"].input_schema["required"]) == {
             "image_id", "reference_image_id"}, "Image B must be required"
-        assert by_name["cv_resize"].inputSchema["properties"]["width"].get("minimum") == 1
-        assert by_name["cv_resize"].inputSchema["properties"]["width"].get("maximum") == 4096
+        assert by_name["cv_resize"].input_schema["properties"]["width"].get("minimum") == 1
+        assert by_name["cv_resize"].input_schema["properties"]["width"].get("maximum") == 4096
         response = await client.call_tool("list_methods", {"category": "Границы и контуры"})
         assert response.data["ok"] and response.data["count"] > 0
 

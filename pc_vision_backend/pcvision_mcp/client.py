@@ -23,7 +23,7 @@ class PCVisionMCPClient:
         async with Client(self.url) as client:
             tools = await client.list_tools()
             return [{"name": tool.name, "description": tool.description,
-                     "input_schema": tool.inputSchema} for tool in tools]
+                     "input_schema": tool.input_schema} for tool in tools]
 
     async def call_tool(self, name: str, arguments: dict) -> dict:
         utilities = {"list_methods", "get_method", "ingest_image", "get_image_info",
@@ -32,7 +32,7 @@ class PCVisionMCPClient:
             raise ValueError("MCP tool is not on the S12 whitelist")
         async with Client(self.url) as client:
             result = await client.call_tool(name, arguments)
-            if result.isError:
+            if result.is_error:
                 raise RuntimeError("MCP tool returned an error")
             if not isinstance(result.data, dict):
                 raise RuntimeError("MCP response is not a structured object")

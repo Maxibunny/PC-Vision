@@ -37,6 +37,8 @@ import com.example.pc_vision.network.PipelineStep
 import com.example.pc_vision.network.AiStatusDto
 import com.example.pc_vision.ai.AiChatTurn
 import com.example.pc_vision.network.AiAgentPlanDto
+import com.example.pc_vision.network.AiWorkflowPlanDto
+import com.example.pc_vision.network.AiWorkflowLogEntry
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 private enum class AssetPickerTarget { PHOTO_A, PHOTO_B, BATCH }
@@ -56,6 +58,15 @@ fun PcVisionScreen(
     onAgentPropose: (String) -> Unit = {},
     onAgentExecute: () -> Unit = {},
     onAgentCancel: () -> Unit = {},
+    workflowPlan: AiWorkflowPlanDto? = null,
+    workflowBusy: Boolean = false,
+    workflowNotice: String = "",
+    workflowLogs: List<AiWorkflowLogEntry> = emptyList(),
+    workflowPrevious: Bitmap? = null,
+    workflowPreview: Bitmap? = null,
+    onWorkflowPropose: (String) -> Unit = {},
+    onWorkflowNext: () -> Unit = {},
+    onWorkflowCancel: () -> Unit = {},
     selectedImageUri: Uri?,
     secondImageUri: Uri?,
     secondImageSource: String?,
@@ -285,7 +296,9 @@ fun PcVisionScreen(
     }
 
     LaunchedEffect(processedBitmap) {
-        if (processedBitmap != null) {
+        // S16: keep intermediate workflow results on the AI screen; otherwise
+        // navigating to Result after step 1 hides the "next step" control.
+        if (processedBitmap != null && !(step == VisionScreenStep.AiChat && workflowPlan != null && (workflowBusy || workflowLogs.isNotEmpty()))) {
             step = VisionScreenStep.Result
         }
     }
@@ -638,6 +651,16 @@ fun PcVisionScreen(
                             onAgentPropose = onAgentPropose,
                             onAgentExecute = onAgentExecute,
                             onAgentCancel = onAgentCancel,
+                            workflowPlan = workflowPlan,
+                            workflowBusy = workflowBusy,
+                            workflowNotice = workflowNotice,
+                            workflowLogs = workflowLogs,
+                            workflowPrevious = workflowPrevious,
+                            workflowPreview = workflowPreview,
+                            onWorkflowPropose = onWorkflowPropose,
+                            onWorkflowNext = onWorkflowNext,
+                            onWorkflowCancel = onWorkflowCancel,
+                            onWorkflowOpenResult = { step = VisionScreenStep.Result },
                             onBack = { step = VisionScreenStep.Main }
                         )
                     }

@@ -73,6 +73,12 @@ class MainActivity : ComponentActivity() {
             val aiStatus by viewModel.aiStatus.collectAsState()
             val aiNotice by viewModel.aiNotice.collectAsState()
             val agentPlan by viewModel.agentPlan.collectAsState()
+            val workflowPlan by viewModel.workflowPlan.collectAsState()
+            val workflowBusy by viewModel.workflowBusy.collectAsState()
+            val workflowNotice by viewModel.workflowNotice.collectAsState()
+            val workflowLogs by viewModel.workflowLogs.collectAsState()
+            val workflowPrevious by viewModel.workflowPrevious.collectAsState()
+            val workflowPreview by viewModel.workflowPreview.collectAsState()
             val agentBusy by viewModel.agentBusy.collectAsState()
             val agentNotice by viewModel.agentNotice.collectAsState()
             val selectedImageUri by viewModel.selectedImageUri.collectAsState()
@@ -123,6 +129,15 @@ class MainActivity : ComponentActivity() {
                 onAgentPropose = viewModel::proposeAiAction,
                 onAgentExecute = viewModel::applyAiAction,
                 onAgentCancel = viewModel::cancelAiAction,
+                workflowPlan = workflowPlan,
+                workflowBusy = workflowBusy,
+                workflowNotice = workflowNotice,
+                workflowLogs = workflowLogs,
+                workflowPrevious = workflowPrevious,
+                workflowPreview = workflowPreview,
+                onWorkflowPropose = viewModel::proposeAiWorkflow,
+                onWorkflowNext = viewModel::runAiWorkflowStep,
+                onWorkflowCancel = viewModel::cancelAiWorkflow,
                 selectedImageUri = selectedImageUri,
                 secondImageUri = secondImageUri,
                 secondImageSource = secondImageSource,

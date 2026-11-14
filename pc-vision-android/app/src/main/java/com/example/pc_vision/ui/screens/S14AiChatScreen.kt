@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.example.pc_vision.ai.AiChatTurn
 import com.example.pc_vision.network.AiStatusDto
 import com.example.pc_vision.network.AiAgentPlanDto
+import com.example.pc_vision.network.AiWorkflowPlanDto
+import com.example.pc_vision.network.AiWorkflowLogEntry
 
 /** S14 is image question answering only. S15 will add MCP tool execution. */
 @Composable
@@ -41,7 +43,12 @@ internal fun S14AiChatScreen(
     onRefresh: () -> Unit, onBack: () -> Unit,
     agentPlan: AiAgentPlanDto? = null, agentBusy: Boolean = false, agentNotice: String = "",
     onAgentPropose: (String) -> Unit = {}, onAgentExecute: () -> Unit = {},
-    onAgentCancel: () -> Unit = {}
+    onAgentCancel: () -> Unit = {},
+    workflowPlan: AiWorkflowPlanDto? = null, workflowBusy: Boolean = false,
+    workflowNotice: String = "", workflowLogs: List<AiWorkflowLogEntry> = emptyList(),
+    workflowPrevious: Bitmap? = null, workflowPreview: Bitmap? = null,
+    onWorkflowPropose: (String) -> Unit = {}, onWorkflowNext: () -> Unit = {},
+    onWorkflowCancel: () -> Unit = {}, onWorkflowOpenResult: () -> Unit = {}
 ) {
     var prompt by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -57,7 +64,7 @@ internal fun S14AiChatScreen(
             OutlinedButton(onClick = onBack) { Text("Назад") }
             Text("AI-ассистент", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
-        Text("S14: консультация по фото. S15: выбор CV-метода и выполнение только после подтверждения.",
+        Text("S14: консультация. S15: один метод через MCP. S16: цепочка из 2–3 методов с оценкой результата.",
             style = MaterialTheme.typography.bodySmall)
         if (photo != null) {
             Image(bitmap = photo.asImageBitmap(), contentDescription = "Фото A для AI-анализа",
@@ -67,12 +74,12 @@ internal fun S14AiChatScreen(
                 color = MaterialTheme.colorScheme.error)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPickBGallery, enabled = !busy,
+            OutlinedButton(onClick = onPickBGallery, enabled = !busy && !agentBusy && !workflowBusy,
                 modifier = Modifier.weight(1f)) { Text("B: галерея") }
-            OutlinedButton(onClick = onPickBAsset, enabled = !busy,
+            OutlinedButton(onClick = onPickBAsset, enabled = !busy && !agentBusy && !workflowBusy,
                 modifier = Modifier.weight(1f)) { Text("B: спрайты") }
         }
-        if (hasSecondImage) OutlinedButton(onClick = onClearB, enabled = !busy) { Text("Убрать фото B") }
+        if (hasSecondImage) OutlinedButton(onClick = onClearB, enabled = !busy && !agentBusy && !workflowBusy) { Text("Убрать фото B") }
         if (hasSecondImage) {
             Text("Фото B будет отправлено вместе с A для сравнения.",
                 style = MaterialTheme.typography.bodySmall)
@@ -98,8 +105,12 @@ internal fun S14AiChatScreen(
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             item {
-                S15AgentPanel(hasImage, agentPlan, agentBusy || busy, agentNotice,
+                S15AgentPanel(hasImage, agentPlan, agentBusy || busy || workflowBusy, agentNotice,
                     onAgentPropose, onAgentExecute, onAgentCancel)
+                Spacer(Modifier.height(12.dp))
+                S16WorkflowPanel(hasImage, workflowPlan, workflowBusy || busy || agentBusy,
+                    workflowNotice, workflowLogs, workflowPrevious, workflowPreview,
+                    onWorkflowPropose, onWorkflowNext, onWorkflowCancel, onWorkflowOpenResult)
             }
             if (turns.isEmpty()) item {
                 Text("Пример: «Опиши изображение. Какие дефекты качества заметны? Какие методы PC Vision стоит попробовать?»",
@@ -123,11 +134,11 @@ internal fun S14AiChatScreen(
             onValueChange = { if (it.length <= 2500) prompt = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Вопрос о фотографии") },
-            minLines = 2, maxLines = 4, enabled = !busy && !agentBusy
+            minLines = 2, maxLines = 4, enabled = !busy && !agentBusy && !workflowBusy
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onSend(prompt); prompt = "" },
-                enabled = hasImage && !busy && !agentBusy && prompt.isNotBlank(), modifier = Modifier.weight(1f)) {
+                enabled = hasImage && !busy && !agentBusy && !workflowBusy && prompt.isNotBlank(), modifier = Modifier.weight(1f)) {
                 Text(if (busy) "Анализ..." else "Отправить")
             }
             if (busy) {

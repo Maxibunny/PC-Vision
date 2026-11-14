@@ -83,6 +83,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelAiAction() = agent.cancel()
 
 
+    // S16: signed 2–3 step workflow. Every accepted intermediate is archived.
+    private val workflow = com.example.pc_vision.ai.AiWorkflowCoordinator(application, viewModelScope) { result, uri ->
+        val bitmap = withContext(Dispatchers.Default) { decodeBase64ToBitmap(result.resultImage) }
+            ?: throw IOException("MCP вернул повреждённый результат цепочки")
+        clearResultMetadata()
+        _processedBase64.value = result.resultImage
+        restoredPng = result.resultImage.startsWith("data:image/png;", ignoreCase = true)
+        val params = result.parameters.mapValues { (_, value) -> value.toString() }
+        val saved = tryArchive(uri, result.methodId, params, result.resultImage)
+        _processedBitmap.value = bitmap
+        _message.value = "Шаг ${result.stepIndex + 1}/${result.totalSteps}: ${result.nameRu}" +
+            (if (saved) " · сохранён в истории" else " · не удалось сохранить в истории")
+    }
+    val workflowPlan = workflow.plan
+    val workflowBusy = workflow.busy
+    val workflowNotice = workflow.notice
+    val workflowLogs = workflow.logs
+    val workflowPrevious = workflow.previous
+    val workflowPreview = workflow.preview
+    fun proposeAiWorkflow(prompt: String) = workflow.propose(prompt, _selectedImageUri.value)
+    fun runAiWorkflowStep() = workflow.nextStep()
+    fun cancelAiWorkflow() = workflow.cancel()
+
     private val archive = LocalHistoryStore(application)
     private var currentSessionId: String = UUID.randomUUID().toString()
         set(value) {
@@ -202,6 +225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (previous != null && previous != pair) {
                     ai.resetForImageChange()
                     agent.resetForImageChange()
+                    workflow.resetForImageChange()
                 }
                 previous = pair
             }
