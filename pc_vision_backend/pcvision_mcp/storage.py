@@ -149,19 +149,42 @@ class MCPImageStore:
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
             raise MCPImageError("IMAGE_NOT_FOUND", "Изображение не найдено в локальном MCP-хранилище") from exc
 
-    def load(self, image_id: str) -> Image.Image:
+    def _verified_content(self, image_id: str, meta: dict | None = None) -> bytes:
+        """Validate stored bytes against metadata before giving them to CV/AI.
+
+        Checking only the file length lets a same-length altered image pass,
+        despite the SHA-256 recorded at upload time. This check applies to
+        both processing and exporting MCP images.
+        """
+        metadata = meta if meta is not None else self.get_metadata(image_id)
         path, _ = self._paths(image_id)
-        meta = self.get_metadata(image_id)
         try:
-            if path.stat().st_size != meta["bytes"]:
-                raise ValueError("Invalid size")
-            with Image.open(path) as opened:
+            expected_size = metadata["bytes"]
+            expected_hash = metadata["sha256"]
+            if (type(expected_size) is not int or not 0 < expected_size <= MAX_RESULT_BYTES
+                    or not isinstance(expected_hash, str) or len(expected_hash) != 64):
+                raise ValueError("Invalid stored metadata")
+            if path.stat().st_size != expected_size:
+                raise ValueError("Stored size mismatch")
+            data = path.read_bytes()
+            if len(data) != expected_size or hashlib.sha256(data).hexdigest() != expected_hash:
+                raise ValueError("Stored checksum mismatch")
+            return data
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            raise MCPImageError("IMAGE_CORRUPT", "Контрольная сумма или размер MCP-изображения не совпадает") from exc
+
+    def load(self, image_id: str) -> Image.Image:
+        meta = self.get_metadata(image_id)
+        data = self._verified_content(image_id, meta)
+        try:
+            with Image.open(io.BytesIO(data)) as opened:
                 if opened.width * opened.height > 12_000_000:
                     raise ValueError("Invalid pixel count")
                 opened.load()
                 oriented = ImageOps.exif_transpose(opened)
-                return oriented.convert("RGBA" if "A" in oriented.getbands() else "RGB")
-        except (OSError, ValueError) as exc:
+                has_alpha = "A" in oriented.getbands() or "transparency" in oriented.info
+                return oriented.convert("RGBA" if has_alpha else "RGB")
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
             raise MCPImageError("IMAGE_CORRUPT", "Сохранённое изображение повреждено") from exc
 
     def save_result(self, image: Image.Image, *, source_id: str,
@@ -178,12 +201,12 @@ class MCPImageStore:
                           method_id=method_id, parameters=parameters, extra=extra)
 
     def image_base64(self, image_id: str) -> dict:
-        path, _ = self._paths(image_id)
         meta = self.get_metadata(image_id)
         if meta["bytes"] > MAX_TRANSFER_BYTES:
             raise MCPImageError("IMAGE_TOO_LARGE", "Результат больше 4 МиБ: используйте идентификатор и отдельный транспорт")
+        data = self._verified_content(image_id, meta)
         return {"image_id": image_id, "mime_type": meta["mime_type"],
-                "image_base64": base64.b64encode(path.read_bytes()).decode("ascii"),
+                "image_base64": base64.b64encode(data).decode("ascii"),
                 "sha256": meta["sha256"]}
 
     def prune_older_than(self, seconds: int) -> int:

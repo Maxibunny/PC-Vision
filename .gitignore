@@ -26,3 +26,7 @@
 
 # S17 optional ONNX weights (installed separately, SHA256 verified)
 /pc_vision_backend/neural_models/
+
+# Local worker lock and final audit output (do not commit)
+**/.pcvision_batch_worker.lock
+**/PCVISION_FINAL_AUDIT.json

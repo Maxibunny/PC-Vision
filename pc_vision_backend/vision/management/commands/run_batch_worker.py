@@ -1,7 +1,8 @@
 """Single-process persistent local queue worker (separate from runserver)."""
 import time
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from vision.batch_queue import process_next_task, requeue_interrupted_tasks
+from vision.worker_lock import WorkerAlreadyRunning, single_batch_worker
 
 
 class Command(BaseCommand):
@@ -15,13 +16,19 @@ class Command(BaseCommand):
         interval = options["poll"]
         if not 0.2 <= interval <= 30:
             raise ValueError("--poll must be between 0.2 and 30 seconds")
-        recovered = requeue_interrupted_tasks()
-        self.stdout.write(f"PC Vision batch worker started; recovered: {recovered}")
         try:
-            while True:
-                if not process_next_task():
-                    if options["once"]:
-                        break
-                    time.sleep(interval)
-        except KeyboardInterrupt:
-            self.stdout.write("Worker stopped. Running item will resume on next start.")
+            # Lock BEFORE resetting running tasks: a second worker must not
+            # requeue work still being processed by the first process.
+            with single_batch_worker():
+                recovered = requeue_interrupted_tasks()
+                self.stdout.write(f"PC Vision batch worker started; recovered: {recovered}")
+                try:
+                    while True:
+                        if not process_next_task():
+                            if options["once"]:
+                                break
+                            time.sleep(interval)
+                except KeyboardInterrupt:
+                    self.stdout.write("Worker stopped. Running item will resume on next start.")
+        except WorkerAlreadyRunning as exc:
+            raise CommandError(str(exc)) from exc
