@@ -22,7 +22,8 @@ from vision.ai.adapter import ModelFailure
 @unittest.skipUnless(Client is not None, "Django not installed in this environment")
 class TestS14DjangoHTTP(SimpleTestCase):
     def setUp(self):
-        self.client = Client()
+        # The standalone unittest runner does not add Django's 'testserver' host.
+        self.client = Client(HTTP_HOST='127.0.0.1')
         self.image = io.BytesIO()
         Image.new("RGB", (40, 30), "red").save(self.image, format="PNG")
 

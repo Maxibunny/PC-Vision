@@ -23,7 +23,8 @@ else:
 @unittest.skipUnless(DJANGO, "Django not installed in the build container")
 class S15AgentHttpTests(SimpleTestCase):
     def setUp(self):
-        self.client = Client()
+        # The standalone unittest runner does not add Django's 'testserver' host.
+        self.client = Client(HTTP_HOST='127.0.0.1')
         self.data = io.BytesIO()
         Image.new("RGB", (70, 50), "green").save(self.data, format="PNG")
 

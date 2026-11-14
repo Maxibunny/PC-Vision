@@ -4,7 +4,7 @@ import importlib.util
 import io
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from PIL import Image
 
@@ -24,7 +24,8 @@ else:
 @unittest.skipUnless(DJANGO, 'Django not installed in build container')
 class WorkflowHttpTests(SimpleTestCase):
     def setUp(self):
-        self.client = Client()
+        # The standalone unittest runner does not add Django's 'testserver' host.
+        self.client = Client(HTTP_HOST='127.0.0.1')
         out = io.BytesIO()
         Image.new('RGB', (64, 48), 'blue').save(out, 'PNG')
         self.original = out.getvalue()
@@ -47,10 +48,12 @@ class WorkflowHttpTests(SimpleTestCase):
         async def fake(*args, **kwargs):
             return {'steps': self.steps, 'task': 'Улучши', 'working_size':[64,48],
                     'downscaled':False, 'candidate_count': 4}
-        with patch('vision.ai.workflow_views.plan_workflow', fake) as impl:
+        with patch('vision.ai.workflow_views.plan_workflow', new_callable=AsyncMock) as impl:
+            impl.side_effect = fake
             response = self.client.post('/api/ai/workflow/plan/',
                                         {'image': self.image(), 'prompt': 'Улучши'})
-            impl.assert_called_once()
+            # Confirm the async plan was actually awaited by the Django view.
+            impl.assert_awaited_once()
         return response
 
     def fake_step(self, verdict='better'):

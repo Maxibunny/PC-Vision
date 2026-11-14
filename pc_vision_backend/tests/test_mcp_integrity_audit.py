@@ -69,6 +69,54 @@ class MCPIntegrityAuditTests(unittest.TestCase):
             self.store.load(self.id)
         self.assertEqual(failure.exception.code, 'IMAGE_CORRUPT')
 
+    def test_metadata_information_never_reports_tampered_bytes_as_healthy(self):
+        path, _ = self.store._paths(self.id)
+        corrupted = bytearray(self.raw)
+        corrupted[5] ^= 1
+        path.write_bytes(corrupted)
+        with self.assertRaises(MCPImageError) as failure:
+            self.store.get_metadata(self.id)
+        self.assertEqual(failure.exception.code, 'IMAGE_CORRUPT')
+
+    def test_malformed_stored_sizes_fail_with_stable_error(self):
+        import json
+        _, metadata_path = self.store._paths(self.id)
+        original = json.loads(metadata_path.read_text('utf-8'))
+        for malformed in ('20', None, -1, True, 2.1):
+            with self.subTest(size=malformed):
+                metadata_path.write_text(json.dumps({**original, 'bytes': malformed}), 'utf-8')
+                for action in (self.store.get_metadata, self.store.image_base64, self.store.load):
+                    with self.assertRaises(MCPImageError) as failure:
+                        action(self.id)
+                    self.assertEqual(failure.exception.code, 'IMAGE_CORRUPT')
+        metadata_path.write_text(json.dumps(original), 'utf-8')
+        self.assertEqual(self.store.load(self.id).size, (20, 20))
+
+    def test_invalid_metadata_mime_and_checksum_are_rejected(self):
+        import json
+        _, metadata_path = self.store._paths(self.id)
+        original = json.loads(metadata_path.read_text('utf-8'))
+        for field, replacement in (('mime_type', 'text/html'), ('mime_type', 'image/jpeg'), ('sha256', 'z' * 64),
+                                   ('image_id', '00000000-0000-0000-0000-000000000000')):
+            with self.subTest(field=field):
+                metadata_path.write_text(json.dumps({**original, field: replacement}), 'utf-8')
+                with self.assertRaises(MCPImageError) as failure:
+                    self.store.get_metadata(self.id)
+                self.assertEqual(failure.exception.code, 'IMAGE_CORRUPT')
+
+    def test_expired_metadata_cannot_delete_another_images_bytes(self):
+        import json
+        second = self.store.ingest_base64(base64.b64encode(self.raw).decode(), 'image/png')['image_id']
+        other_image, other_meta = self.store._paths(second)
+        _, first_meta = self.store._paths(self.id)
+        record = json.loads(first_meta.read_text('utf-8'))
+        record['created_at'] = 1
+        record['image_id'] = second  # Attacker rewrites the ID in a different UUID's JSON.
+        first_meta.write_text(json.dumps(record), 'utf-8')
+        self.assertEqual(self.store.prune_older_than(3600), 0)
+        self.assertTrue(other_image.is_file())
+        self.assertTrue(other_meta.is_file())
+
 
 if __name__ == '__main__':
     unittest.main()

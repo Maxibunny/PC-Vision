@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -24,6 +25,7 @@ from vision.neural.models import MODEL_SPECS, file_is_verified
 
 BACKEND = Path(__file__).resolve().parents[1]
 REPORT = BACKEND / "PCVISION_FINAL_AUDIT.json"
+UNITTEST_LOG = BACKEND / "PCVISION_UNITTEST_FAILURES.log"
 EXPECTED_CV = 117
 EXPECTED_MCP = 129
 EXPECTED_AI = 4
@@ -46,10 +48,27 @@ class Audit:
         try:
             completed = subprocess.run(args, cwd=BACKEND, env=env,
                                        capture_output=True, text=True, errors="replace", timeout=timeout)
-            output = (completed.stdout + "\n" + completed.stderr).strip()
-            summary = [line.strip() for line in output.splitlines()
-                       if line.strip().startswith(("Ran ", "OK", "FAILED", "System check identified", "Found ", "Creating test database", "Destroying test database"))]
-            detail = "; ".join(summary[-6:]) if summary else output[-700:]
+            # Some Windows-native libraries output UTF-16-looking interleaved NULs.
+            # They should not turn the JSON report into an unreadable text blob.
+            output = (completed.stdout + "\n" + completed.stderr).replace("\x00", "").strip()
+            test_failures = re.findall(r"^(?:FAIL|ERROR):\s+([^\r\n]+)", output, re.MULTILINE)
+            summary = [line.strip() for line in output.splitlines() if line.strip().startswith((
+                "Ran ", "OK", "FAILED", "System check identified", "Found ",
+                "Creating test database", "Destroying test database", "PASS ", "FAIL "))]
+            if name == "Python unittest":
+                if completed.returncode:
+                    # Full per-test tracebacks are kept separately, not truncated to
+                    # the 1400-character audit summary. Local file is Git-ignored.
+                    UNITTEST_LOG.write_text(output[-2_000_000:] + "\n", encoding="utf-8")
+                else:
+                    UNITTEST_LOG.unlink(missing_ok=True)
+            detail = "; ".join(summary[-6:]) if summary else output[-900:]
+            if test_failures:
+                detail += "; упавшие тесты: " + ", ".join(test_failures[:12])
+                if len(test_failures) > 12:
+                    detail += f" (+{len(test_failures) - 12})"
+            if name == "Python unittest" and completed.returncode:
+                detail += f"; полный traceback: {UNITTEST_LOG.name}"
             self.add(name, "PASS" if completed.returncode == 0 else "FAIL",
                      f"exit={completed.returncode}; {detail}")
             return completed.returncode == 0
@@ -135,7 +154,7 @@ class Audit:
         if importlib.util.find_spec("django") is not None:
             self.command("Django system check", [sys.executable, "manage.py", "check"], timeout=40)
         else:
-            self.add("Django system check", "WARN", "Django не установлен в этом окружении")
+            self.service("Django system check", False, "Django не установлен в этом окружении")
         self.command("Python unittest", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-q"])
         self.check_http()
         self.check_mcp()
@@ -148,7 +167,7 @@ class Audit:
                              [sys.executable, "manage.py", "test", "tests.test_s11_server_batch_db", "-v", "1"],
                              timeout=180, env=env)
             else:
-                self.add("Django DB integration tests", "WARN", "Django отсутствует")
+                self.service("Django DB integration tests", False, "Django отсутствует")
             if importlib.util.find_spec("onnxruntime") is not None and all(file_is_verified(m) for m in MODEL_SPECS.values()):
                 self.command("Real ONNX inference", [sys.executable, "-m", "vision.neural.smoke"], timeout=180)
             else:

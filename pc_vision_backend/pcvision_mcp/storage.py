@@ -138,43 +138,59 @@ class MCPImageStore:
             raise MCPImageError("IMAGE_TOO_LARGE", "Передача MCP ограничена 2 млн пикселей")
         return self._save(image, data, mime_type, "upload")
 
-    def get_metadata(self, image_id: str) -> dict:
+    def _read_metadata(self, image_id: str) -> dict:
+        """Read the UUID-bound record; distinguish missing from corrupted data."""
         image_path, metadata_path = self._paths(image_id)
+        if not image_path.is_file() or not metadata_path.is_file():
+            raise MCPImageError("IMAGE_NOT_FOUND", "Изображение не найдено в локальном MCP-хранилище")
         try:
-            raw = metadata_path.read_bytes()
-            meta = json.loads(raw)
-            if not image_path.is_file() or meta["image_id"] != image_id:
-                raise ValueError("Inconsistent image record")
-            return meta
-        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
-            raise MCPImageError("IMAGE_NOT_FOUND", "Изображение не найдено в локальном MCP-хранилище") from exc
+            meta = json.loads(metadata_path.read_bytes())
+        except (OSError, ValueError, TypeError, UnicodeDecodeError) as exc:
+            raise MCPImageError("IMAGE_CORRUPT", "Метаданные MCP-изображения повреждены") from exc
+        if (not isinstance(meta, dict) or meta.get("image_id") != image_id
+                or meta.get("mime_type") not in ("image/png", "image/jpeg", "image/webp")
+                or meta.get("kind") not in ("upload", "result")):
+            raise MCPImageError("IMAGE_CORRUPT", "Метаданные MCP-изображения повреждены")
+        return meta
+
+    def get_metadata(self, image_id: str) -> dict:
+        """Do not advertise a missing/corrupted image as a valid stored result."""
+        meta = self._read_metadata(image_id)
+        self._verified_content(image_id, meta)
+        return meta
 
     def _verified_content(self, image_id: str, meta: dict | None = None) -> bytes:
-        """Validate stored bytes against metadata before giving them to CV/AI.
-
-        Checking only the file length lets a same-length altered image pass,
-        despite the SHA-256 recorded at upload time. This check applies to
-        both processing and exporting MCP images.
-        """
-        metadata = meta if meta is not None else self.get_metadata(image_id)
+        """Read only image bytes whose length and SHA-256 match their metadata."""
+        metadata = meta if meta is not None else self._read_metadata(image_id)
         path, _ = self._paths(image_id)
         try:
             expected_size = metadata["bytes"]
             expected_hash = metadata["sha256"]
             if (type(expected_size) is not int or not 0 < expected_size <= MAX_RESULT_BYTES
-                    or not isinstance(expected_hash, str) or len(expected_hash) != 64):
+                    or not isinstance(expected_hash, str) or len(expected_hash) != 64
+                    or any(c not in "0123456789abcdef" for c in expected_hash)):
                 raise ValueError("Invalid stored metadata")
             if path.stat().st_size != expected_size:
                 raise ValueError("Stored size mismatch")
             data = path.read_bytes()
             if len(data) != expected_size or hashlib.sha256(data).hexdigest() != expected_hash:
                 raise ValueError("Stored checksum mismatch")
+            # A changed MIME metadata field must not cause MCP ImageContent to
+            # advertise PNG bytes as JPEG (or vice versa).
+            mime = metadata["mime_type"]
+            signatures = {
+                "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
+                "image/jpeg": data.startswith(b"\xff\xd8\xff"),
+                "image/webp": data.startswith(b"RIFF") and data[8:12] == b"WEBP",
+            }
+            if not signatures.get(mime, False):
+                raise ValueError("Stored MIME mismatch")
             return data
         except (OSError, KeyError, ValueError, TypeError) as exc:
             raise MCPImageError("IMAGE_CORRUPT", "Контрольная сумма или размер MCP-изображения не совпадает") from exc
 
     def load(self, image_id: str) -> Image.Image:
-        meta = self.get_metadata(image_id)
+        meta = self._read_metadata(image_id)
         data = self._verified_content(image_id, meta)
         try:
             with Image.open(io.BytesIO(data)) as opened:
@@ -201,10 +217,11 @@ class MCPImageStore:
                           method_id=method_id, parameters=parameters, extra=extra)
 
     def image_base64(self, image_id: str) -> dict:
-        meta = self.get_metadata(image_id)
-        if meta["bytes"] > MAX_TRANSFER_BYTES:
-            raise MCPImageError("IMAGE_TOO_LARGE", "Результат больше 4 МиБ: используйте идентификатор и отдельный транспорт")
+        meta = self._read_metadata(image_id)
+        # Validate metadata first: malformed numeric types must not escape as TypeError.
         data = self._verified_content(image_id, meta)
+        if len(data) > MAX_TRANSFER_BYTES:
+            raise MCPImageError("IMAGE_TOO_LARGE", "Результат больше 4 МиБ: используйте идентификатор и отдельный транспорт")
         return {"image_id": image_id, "mime_type": meta["mime_type"],
                 "image_base64": base64.b64encode(data).decode("ascii"),
                 "sha256": meta["sha256"]}
@@ -218,6 +235,10 @@ class MCPImageStore:
             try:
                 record = json.loads(metadata_path.read_bytes())
                 if int(record["created_at"]) >= cutoff:
+                    continue
+                # Never use an ID from arbitrary JSON to delete *another*
+                # image record, even if a local metadata file was modified.
+                if record["image_id"] != metadata_path.stem:
                     continue
                 image_path, _ = self._paths(record["image_id"])
                 image_path.unlink(missing_ok=True)
