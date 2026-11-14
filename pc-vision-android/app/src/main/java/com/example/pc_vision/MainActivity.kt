@@ -68,6 +68,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            val neuralStatus by viewModel.neuralStatus.collectAsState()
+            val neuralBusy by viewModel.neuralBusy.collectAsState()
+            val neuralNotice by viewModel.neuralNotice.collectAsState()
             val aiTurns by viewModel.aiTurns.collectAsState()
             val aiBusy by viewModel.aiBusy.collectAsState()
             val aiStatus by viewModel.aiStatus.collectAsState()
@@ -115,6 +118,12 @@ class MainActivity : ComponentActivity() {
 
 
             PcVisionScreen(
+                neuralStatus = neuralStatus,
+                neuralBusy = neuralBusy,
+                neuralNotice = neuralNotice,
+                onNeuralRefresh = viewModel::checkNeuralModels,
+                onNeuralRun = viewModel::runNeuralModel,
+                onNeuralCancel = viewModel::cancelNeuralModel,
                 aiTurns = aiTurns,
                 aiBusy = aiBusy,
                 aiStatus = aiStatus,

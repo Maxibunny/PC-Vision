@@ -35,7 +35,12 @@ class S13MCPProtocolTests(unittest.TestCase):
                         tools = {tool.name: tool for tool in await client.list_tools()}
                         self.assertEqual({f"cv_{key}" for key in REGISTRY},
                                          {key for key in tools if key.startswith("cv_") and key != "apply_cv_method"})
-                        self.assertEqual(len(tools), 124)
+                        self.assertEqual(len(tools), 129)
+                        self.assertTrue({'list_neural_models', 'ai_object_detection',
+                                         'ai_saliency_segmentation', 'ai_background_removal',
+                                         'ai_super_resolution'} <= set(tools))
+                        availability = await client.call_tool('list_neural_models', {})
+                        self.assertEqual(len(availability.data['operations']), 4)
                         self.assertEqual(set(tools["cv_compare_quality"].input_schema["required"]),
                                          {"image_id", "reference_image_id"})
                         self.assertIn("maximum", tools["cv_resize"].input_schema["properties"]["width"])

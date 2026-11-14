@@ -23,3 +23,6 @@
 **/*.lnk
 **/*.pcvision_backup_*
 **/PC_VISION_DIAGNOSTICS.txt
+
+# S17 optional ONNX weights (installed separately, SHA256 verified)
+/pc_vision_backend/neural_models/

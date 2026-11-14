@@ -12,6 +12,9 @@ from vision.methods.ocr_s09 import OCRUnavailable
 from vision.methods.comparison_s11 import ComparisonNotPossible
 
 from .storage import MCPImageError, MCPImageStore
+from vision.neural.inference import NeuralError
+from vision.neural import models as neural_models
+from vision.neural.inference import execute as neural_execute
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +28,8 @@ class MCPService:
         try:
             return {"ok": True, **function()}
         except MCPImageError as exc:
+            return {"ok": False, "error": {"code": exc.code, "message": str(exc)}}
+        except NeuralError as exc:
             return {"ok": False, "error": {"code": exc.code, "message": str(exc)}}
         except UnknownMethod as exc:
             return {"ok": False, "error": {"code": "UNKNOWN_METHOD", "message": str(exc)}}
@@ -83,4 +88,23 @@ class MCPService:
             return {"result_id": record["image_id"], "image": record,
                     "method_id": method_id, "reference_image_id": reference_image_id or None,
                     "output_type": REGISTRY[method_id].result_type}
+        return self._safe(work)
+
+
+    def list_neural_models(self) -> dict:
+        """S17 separately reports model readiness; not part of 117 deterministic CV tools."""
+        return {"ok": True, **neural_models.catalog()}
+
+    def apply_neural(self, image_id: str, method_id: str, parameters: dict | None = None) -> dict:
+        def work():
+            if method_id not in neural_models.OPERATIONS:
+                raise NeuralError("UNKNOWN_METHOD", "Нейросетевой метод не найден")
+            image = self.store.load(image_id)
+            result, metrics = neural_execute(image, method_id, parameters)
+            record = self.store.save_result(
+                result, source_id=image_id, method_id=method_id,
+                parameters=parameters or {}, extra={"neural": metrics}, force_png=True)
+            return {"result_id": record["image_id"], "image": record,
+                    "model": neural_models.OPERATIONS[method_id].model_key,
+                    "method_id": method_id, "metadata": metrics, "generative_edit": False}
         return self._safe(work)

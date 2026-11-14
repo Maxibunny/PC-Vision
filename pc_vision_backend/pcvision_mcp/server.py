@@ -165,6 +165,41 @@ def cv_gaussian_filter(image_id: str, kernel_size: int = 7,
 register_generated_tools(mcp)
 
 
+# S17: optional ONNX-based AI tools, distinct from 117 traditional CV transforms.
+# Tools advertise their model dependency; list_neural_models reports actual readiness.
+@mcp.tool()
+def list_neural_models() -> dict:
+    """List S17 ONNX neural tools, runtime availability, license and model provenance."""
+    return _service().list_neural_models()
+
+
+@mcp.tool()
+def ai_object_detection(image_id: str, confidence: float = 0.45,
+                        max_objects: int = 20) -> dict:
+    """SSD-MobileNet detection with class IDs and bounding boxes; requires model weights."""
+    return _service().apply_neural(image_id, "ai_object_detection", {
+        "confidence": confidence, "max_objects": max_objects})
+
+
+@mcp.tool()
+def ai_saliency_segmentation(image_id: str, threshold: float = 0.5) -> dict:
+    """U²-Net-small foreground saliency mask; not per-class semantic segmentation."""
+    return _service().apply_neural(image_id, "ai_saliency_segmentation", {"threshold": threshold})
+
+
+@mcp.tool()
+def ai_background_removal(image_id: str, edge_softness: float = 1.0) -> dict:
+    """U²-Net-small alpha PNG foreground, requires installed verified ONNX model."""
+    return _service().apply_neural(image_id, "ai_background_removal", {
+        "edge_softness": edge_softness})
+
+
+@mcp.tool()
+def ai_super_resolution(image_id: str) -> dict:
+    """Sub-Pixel CNN x3 on Y luminance; color interpolation Bicubic; input max 512x512."""
+    return _service().apply_neural(image_id, "ai_super_resolution", {})
+
+
 @mcp.resource("pcvision://images/{image_id}")
 def image_metadata_resource(image_id: str) -> str:
     """Read-only metadata for a stored image; use get_result_image for bytes."""

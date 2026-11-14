@@ -39,11 +39,18 @@ import com.example.pc_vision.ai.AiChatTurn
 import com.example.pc_vision.network.AiAgentPlanDto
 import com.example.pc_vision.network.AiWorkflowPlanDto
 import com.example.pc_vision.network.AiWorkflowLogEntry
+import com.example.pc_vision.network.NeuralStatusDto
 
 /** Координатор: состояние, маршрутизация и вызовы экранов. Без разметки экранов. */
 private enum class AssetPickerTarget { PHOTO_A, PHOTO_B, BATCH }
 @Composable
 fun PcVisionScreen(
+    neuralStatus: NeuralStatusDto? = null,
+    neuralBusy: Boolean = false,
+    neuralNotice: String = "",
+    onNeuralRefresh: () -> Unit = {},
+    onNeuralRun: (String, Map<String, String>) -> Unit = { _, _ -> },
+    onNeuralCancel: () -> Unit = {},
     aiTurns: List<AiChatTurn> = emptyList(),
     aiBusy: Boolean = false,
     aiStatus: AiStatusDto? = null,
@@ -630,6 +637,12 @@ fun PcVisionScreen(
 
                     VisionScreenStep.AiChat -> {
                         S14AiChatScreen(
+                            neuralStatus = neuralStatus,
+                            neuralBusy = neuralBusy,
+                            neuralNotice = neuralNotice,
+                            onNeuralRefresh = onNeuralRefresh,
+                            onNeuralRun = onNeuralRun,
+                            onNeuralCancel = onNeuralCancel,
                             photo = originalBitmap,
                             photoB = secondPreview,
                             hasImage = selectedImageUri != null,

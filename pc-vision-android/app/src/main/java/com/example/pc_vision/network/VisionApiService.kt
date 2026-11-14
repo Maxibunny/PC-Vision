@@ -14,6 +14,18 @@ import retrofit2.http.Streaming
 
 interface VisionApiService {
 
+    @GET("api/ai/neural/status/")
+    suspend fun neuralStatus(): NeuralStatusDto
+
+    @Multipart
+    @POST("api/ai/neural/process/")
+    suspend fun neuralProcess(
+        @Part image: MultipartBody.Part,
+        @Part("method_id") methodId: RequestBody,
+        @Part("parameters") parameters: RequestBody
+    ): NeuralProcessDto
+
+
     @Multipart
     @POST("api/ai/workflow/plan/")
     suspend fun workflowPlan(

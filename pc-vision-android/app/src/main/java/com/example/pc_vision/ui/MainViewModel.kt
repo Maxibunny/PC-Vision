@@ -106,6 +106,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun runAiWorkflowStep() = workflow.nextStep()
     fun cancelAiWorkflow() = workflow.cancel()
 
+    // S17: separately installed ONNX models, not part of the 117 classical CV methods.
+    private val neural = com.example.pc_vision.ai.NeuralCoordinator(application, viewModelScope) { result, uri, params ->
+        val bitmap = withContext(Dispatchers.Default) { decodeBase64ToBitmap(result.processed) }
+            ?: throw IOException("AI-модель вернула повреждённое изображение")
+        clearResultMetadata()
+        _processedBase64.value = result.processed
+        restoredPng = true
+        val saved = tryArchive(uri, result.methodId, params, result.processed)
+        _processedBitmap.value = bitmap
+        _message.value = "S17: ${result.methodId} · ${result.durationMs} мс" +
+            (if (saved) " · результат сохранён в истории" else " · результат не записан в историю")
+    }
+    val neuralStatus = neural.status
+    val neuralBusy = neural.busy
+    val neuralNotice = neural.notice
+    fun checkNeuralModels() = neural.refresh()
+    fun runNeuralModel(methodId: String, params: Map<String, String>) =
+        neural.run(methodId, params, _selectedImageUri.value)
+    fun cancelNeuralModel() = neural.cancel()
+
     private val archive = LocalHistoryStore(application)
     private var currentSessionId: String = UUID.randomUUID().toString()
         set(value) {
@@ -226,6 +246,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ai.resetForImageChange()
                     agent.resetForImageChange()
                     workflow.resetForImageChange()
+                    neural.resetForImageChange()
                 }
                 previous = pair
             }

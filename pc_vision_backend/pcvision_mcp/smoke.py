@@ -29,9 +29,11 @@ async def run(url: str | None = None) -> None:
         required = {"list_methods", "get_method", "ingest_image", "get_image_info",
                     "get_result_image", "get_result_preview", "apply_cv_method"}
         required |= {f"cv_{key}" for key in REGISTRY}
+        required |= {"list_neural_models", "ai_object_detection", "ai_saliency_segmentation",
+                     "ai_background_removal", "ai_super_resolution"}
         assert names == required, (f"MCP catalog mismatch: missing={sorted(required - names)}, "
                                   f"extra={sorted(names - required)}")
-        assert len(tools) == 124, f"Expected 117 CV tools + 7 utilities, got {len(tools)}"
+        assert len(tools) == 129, f"Expected 117 CV tools + 12 service/AI tools, got {len(tools)}"
         by_name = {tool.name: tool for tool in tools}
         assert set(by_name["cv_compare_quality"].input_schema["required"]) == {
             "image_id", "reference_image_id"}, "Image B must be required"
@@ -71,7 +73,7 @@ async def run(url: str | None = None) -> None:
         assert comparison["ok"], comparison
         desc = (await client.call_tool("get_method", {"method_id": "compare_quality"})).data
         assert desc["ok"] and desc["method"]["mcp_tool"] == "cv_compare_quality"
-        print(f"PASS MCP tools/list: {len(tools)} tools (117 CV + 7 service)")
+        print(f"PASS MCP tools/list: {len(tools)} tools (117 CV + 7 service + 5 S17 AI)")
         print("PASS MCP tools/call: 5 single-image methods + compare_quality with photo B")
         print("PASS MCP ImageContent + binary transport + per-method input schemas")
 

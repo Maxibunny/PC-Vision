@@ -4,8 +4,11 @@ from . import batch_views
 from .ai import views as ai_views
 from .ai import agent_views
 from .ai import workflow_views
+from .neural import views as neural_views
 
 urlpatterns = [
+    path("ai/neural/status/", neural_views.neural_status),
+    path("ai/neural/process/", neural_views.neural_process),
     path("ai/workflow/plan/", workflow_views.workflow_plan),
     path("ai/workflow/step/", workflow_views.workflow_step),
     path("ai/agent/plan/", agent_views.agent_plan),

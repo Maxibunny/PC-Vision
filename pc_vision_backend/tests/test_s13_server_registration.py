@@ -37,7 +37,7 @@ class ContractFastMCP:
 
 
 class MCPServerRegistrationTests(unittest.TestCase):
-    def test_registration_of_117_named_tools_and_7_service_tools(self):
+    def test_registration_of_117_cv_and_12_service_ai_tools(self):
         # If real FastMCP is available the wire test checks its API; this
         # registration contract catches name collisions even offline.
         package = types.ModuleType("fastmcp")
@@ -60,8 +60,10 @@ class MCPServerRegistrationTests(unittest.TestCase):
                 expected = {f"cv_{key}" for key in REGISTRY}
                 expected |= {"list_methods", "get_method", "ingest_image", "get_image_info",
                              "get_result_image", "get_result_preview", "apply_cv_method"}
+                expected |= {"list_neural_models", "ai_object_detection", "ai_saliency_segmentation",
+                             "ai_background_removal", "ai_super_resolution"}
                 self.assertEqual(names, expected)
-                self.assertEqual(len(names), 124)
+                self.assertEqual(len(names), 129)
                 self.assertIn("pcvision://images/{image_id}", server.mcp.resources)
         finally:
             sys.modules.pop("pcvision_mcp.server", None)

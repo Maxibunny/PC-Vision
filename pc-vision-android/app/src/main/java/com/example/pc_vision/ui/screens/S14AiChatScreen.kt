@@ -31,10 +31,15 @@ import com.example.pc_vision.network.AiStatusDto
 import com.example.pc_vision.network.AiAgentPlanDto
 import com.example.pc_vision.network.AiWorkflowPlanDto
 import com.example.pc_vision.network.AiWorkflowLogEntry
+import com.example.pc_vision.network.NeuralStatusDto
 
 /** S14 is image question answering only. S15 will add MCP tool execution. */
 @Composable
 internal fun S14AiChatScreen(
+    neuralStatus: NeuralStatusDto? = null, neuralBusy: Boolean = false,
+    neuralNotice: String = "", onNeuralRefresh: () -> Unit = {},
+    onNeuralRun: (String, Map<String, String>) -> Unit = { _, _ -> },
+    onNeuralCancel: () -> Unit = {},
     photo: Bitmap?, photoB: Bitmap?, hasImage: Boolean, hasSecondImage: Boolean,
     onPickBGallery: () -> Unit, onPickBAsset: () -> Unit, onClearB: () -> Unit,
     turns: List<AiChatTurn>, busy: Boolean,
@@ -105,6 +110,9 @@ internal fun S14AiChatScreen(
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             item {
+                S17NeuralPanel(hasImage, neuralStatus, neuralBusy, neuralNotice,
+                    onNeuralRefresh, onNeuralRun, onNeuralCancel)
+                Spacer(Modifier.height(16.dp))
                 S15AgentPanel(hasImage, agentPlan, agentBusy || busy || workflowBusy, agentNotice,
                     onAgentPropose, onAgentExecute, onAgentCancel)
                 Spacer(Modifier.height(12.dp))
