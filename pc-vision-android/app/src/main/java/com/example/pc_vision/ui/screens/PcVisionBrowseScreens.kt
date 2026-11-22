@@ -4,6 +4,17 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
@@ -34,81 +45,84 @@ internal fun MainDesignScreen(
     onOpenAi: () -> Unit,
     onOpenGroup: (DesignMethodGroup) -> Unit
 ) {
+    var catalogExpanded by rememberSaveable { mutableStateOf(false) }
+    val hasPhoto = selectedImageUri != null
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp)
-            .padding(top = 22.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 20.dp)
+            .padding(top = 22.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TopHeader()
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Обработка\nизображения",
-                color = TextPrimary,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.ExtraBold
-            )
-
-            Text(
-                text = "Выберите изображение и метод обработки",
-                color = TextSecondary,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
+        Text("PC VISION", style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold, color = Accent)
+        Text("Твоя фотолаборатория", style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text("Один снимок. Любое число версий. Полный контроль.",
+            style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
 
         BackendStatusCard(
             isOnline = isBackendOnline,
-            text = backendStatusMessage,
+            text = if (isBackendOnline) "Сервер подключён" else backendStatusMessage,
             onRetry = onCheckBackend
         )
 
-        ImageInfoCard(
-            bitmap = originalBitmap,
-            hasImage = selectedImageUri != null,
-            onPickImage = onPickImage
-        )
-        FilledTonalButton(onClick = onPickGalleryImage, modifier = Modifier.fillMaxWidth()) {
-            Text("Выбрать фотографию из галереи")
+        ImageInfoCard(bitmap = originalBitmap, hasImage = hasPhoto, onPickImage = onPickImage)
+        OutlinedButton(onClick = onPickGalleryImage, modifier = Modifier.fillMaxWidth()) {
+            Text(if (hasPhoto) "Заменить фотографию" else "Выбрать фотографию из галереи")
         }
 
-        FilledTonalButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
-            Text("История обработки · версии · пресеты")
-        }
-
-        FilledTonalButton(onClick = onOpenBatch, modifier = Modifier.fillMaxWidth()) {
-            Text("Пакетная обработка · несколько фото · ZIP")
-        }
-        FilledTonalButton(onClick = onOpenAi, modifier = Modifier.fillMaxWidth()) {
-            Text("AI-ассистент · описание и рекомендации по фото")
-        }
-
-        AnimatedVisibility(visible = message.isNotBlank() || isLoading) {
-            StatusCard(
-                text = if (isLoading) "Обработка изображения..." else message,
-                isLoading = isLoading,
-                isError = message.startsWith("Ошибка")
-            )
-        }
-
-        Text(
-            text = "Методы обработки",
-            color = TextPrimary,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            groups.forEach { group ->
-                GroupCard(group = group, onClick = { onOpenGroup(group) })
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2FF))
+        ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("AI-редактирование", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Опиши изменения словами. AI подберёт CV-инструменты и покажет шаги обработки.",
+                    style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                Button(onClick = onOpenAi, enabled = hasPhoto && !isLoading,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (hasPhoto) "Открыть AI-редактор" else "Сначала выбери фото")
+                }
             }
         }
 
-        BenefitsBlock()
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) {
+                Text("История")
+            }
+            OutlinedButton(onClick = onOpenBatch, modifier = Modifier.weight(1f)) {
+                Text("Пакетная обработка")
+            }
+        }
+
+        AnimatedVisibility(visible = message.isNotBlank() || isLoading) {
+            StatusCard(text = if (isLoading) "Обработка изображения…" else message,
+                isLoading = isLoading, isError = message.startsWith("Ошибка"))
+        }
+
+        HorizontalDivider()
+        Text("Ручная обработка", style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text("Каталог методов открывается по запросу и не загромождает рабочий экран.",
+            style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        OutlinedButton(onClick = { catalogExpanded = !catalogExpanded },
+            modifier = Modifier.fillMaxWidth()) {
+            Text(if (catalogExpanded) "Скрыть каталог (${groups.size} категорий)"
+                else "Показать каталог (${groups.size} категорий)")
+        }
+        AnimatedVisibility(visible = catalogExpanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                groups.forEach { group ->
+                    GroupCard(group = group, onClick = { onOpenGroup(group) })
+                }
+            }
+        }
     }
 }
 
