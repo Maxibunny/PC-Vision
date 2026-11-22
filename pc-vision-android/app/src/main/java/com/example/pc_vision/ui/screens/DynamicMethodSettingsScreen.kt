@@ -109,7 +109,6 @@ fun DynamicMethodSettingsScreen(
             }
         )
     }
-    val grouped = method.parameters.groupBy { it.group.ifBlank { "Основные параметры" } }
 
     Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
@@ -248,37 +247,13 @@ fun DynamicMethodSettingsScreen(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("Параметры", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = {
-                    method.parameters.forEach { onChange(it.key, it.defaultText) }
-                }, enabled = !loading) { Text("Сбросить всё") }
-            }
-            grouped.filterKeys { group ->
-                !(documentCorners && group == "Углы листа" &&
-                  (values["corner_mode"] ?: "auto") != "manual") &&
-                !(method.methodId == "document_scan" && group == "Чёрно-белый режим" &&
-                  (values["color_mode"] ?: "bw") != "bw")
-            }.forEach { (group, parameters) ->
-                Text(group, style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary)
-                parameters.forEach { param ->
-                    DynamicParameterControl(
-                        parameter = param,
-                        value = values[param.key] ?: param.defaultText,
-                        onChange = { onChange(param.key, it) },
-                        onPickColor = if (param.key == "neutral_hex" && originalBitmap != null) {
-                            { pickingNeutral = true }
-                        } else null
-                    )
-                }
-            }
-            if (method.parameters.isEmpty()) {
-                Text("Метод не требует дополнительных параметров.",
-                    style = MaterialTheme.typography.bodyMedium)
-            }
+            MethodParameterEditor(
+                method = method,
+                values = values,
+                loading = loading,
+                onChange = onChange,
+                onPickNeutral = if (originalBitmap != null) { { pickingNeutral = true } } else null
+            )
             if (method.limitations.isNotEmpty()) {
                 Card(colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))) {
