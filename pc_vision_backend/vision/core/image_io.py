@@ -13,12 +13,13 @@ class InvalidImage(ValueError):
     pass
 
 
-def read_image(uploaded):
-    if uploaded.size > MAX_UPLOAD_BYTES:
-        raise InvalidImage("Файл превышает 12 МиБ")
-    raw = uploaded.read(MAX_UPLOAD_BYTES + 1)
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise InvalidImage("Файл превышает 12 МиБ")
+def read_image(uploaded, *, max_bytes=MAX_UPLOAD_BYTES):
+    # Only trusted, private stored results may use the larger internal limit.
+    if uploaded.size > max_bytes:
+        raise InvalidImage(f"Файл превышает {max_bytes // (1024 * 1024)} МиБ")
+    raw = uploaded.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise InvalidImage(f"Файл превышает {max_bytes // (1024 * 1024)} МиБ")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)

@@ -1,6 +1,9 @@
 """Single-process persistent local queue worker (separate from runserver)."""
 import time
 from django.core.management.base import BaseCommand, CommandError
+from django.db import OperationalError
+from vision.pipeline_queue import process_next_pipeline
+from vision.worker_heartbeat import worker_heartbeat
 from vision.batch_queue import process_next_task, requeue_interrupted_tasks
 from vision.worker_lock import WorkerAlreadyRunning, single_batch_worker
 
@@ -19,12 +22,21 @@ class Command(BaseCommand):
         try:
             # Lock BEFORE resetting running tasks: a second worker must not
             # requeue work still being processed by the first process.
-            with single_batch_worker():
+            with single_batch_worker(), worker_heartbeat():
                 recovered = requeue_interrupted_tasks()
-                self.stdout.write(f"PC Vision batch worker started; recovered: {recovered}")
+                self.stdout.write(f"PC Vision batch + pipeline worker started; recovered: {recovered}")
                 try:
                     while True:
-                        if not process_next_task():
+                        try:
+                            # Alternate queues so neither can starve the other.
+                            batch_work = process_next_task()
+                            pipeline_work = process_next_pipeline()
+                        except OperationalError as exc:
+                            if "locked" not in str(exc).lower() or options["once"]:
+                                raise
+                            time.sleep(interval)
+                            continue
+                        if not (batch_work or pipeline_work):
                             if options["once"]:
                                 break
                             time.sleep(interval)

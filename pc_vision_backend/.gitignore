@@ -14,3 +14,7 @@ pcvision_media/
 
 # S12: private MCP upload/result store (never commit user photos)
 pcvision_mcp_private/
+
+# S22 worker heartbeat (runtime only)
+.pcvision_worker_heartbeat.json
+.pcvision_worker_heartbeat.json.tmp

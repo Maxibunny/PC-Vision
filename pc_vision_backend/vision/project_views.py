@@ -11,7 +11,8 @@ import uuid
 from django.core.files.base import ContentFile
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.http import FileResponse, JsonResponse
+from django.db.models import F
+from django.http import FileResponse, JsonResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -19,7 +20,7 @@ from django.views.decorators.csrf import csrf_exempt
 from vision.core.executor import UnknownMethod, execute
 from vision.core.image_io import InvalidImage, MAX_UPLOAD_BYTES, read_image
 from vision.core.registry import REGISTRY, InvalidParameters, validate_parameters
-from vision.models import ImageAsset, ImageVersion, PhotoProject
+from vision.models import ImageAsset, ImageVersion, PhotoProject, EditRun
 
 logger = logging.getLogger(__name__)
 MAX_JSON_BYTES = 32 * 1024
@@ -163,9 +164,13 @@ def project_detail(request, project_id):
         return JsonResponse(_project_data(project, include_versions=True))
     if request.method == "DELETE":
         # Nothing under MEDIA_ROOT is public. Delete all records first, then files.
-        paths = list(project.assets.values_list("file", flat=True))
         storage = ImageAsset._meta.get_field("file").storage
         with transaction.atomic():
+            # First write serializes deletion against worker commits in SQLite.
+            PhotoProject.objects.filter(pk=project.pk).update(title=F("title"))
+            if project.runs.filter(status__in=[EditRun.Status.PLANNED, EditRun.Status.RUNNING], base_version__isnull=False).exists():
+                return _error("PROJECT_BUSY", "Сначала отмените или завершите цепочку", 409)
+            paths = list(project.assets.values_list("file", flat=True))
             # PROTECT prevents accidental deletion of referenced versions.
             project.runs.all().delete()
             project.versions.update(parent=None)
@@ -211,14 +216,14 @@ def project_apply(request, project_id):
                 second_asset = get_object_or_404(ImageAsset, id=second_id, project=project)
                 second_asset.file.open("rb")
                 try:
-                    second = read_image(second_asset.file)
+                    second = read_image(second_asset.file, max_bytes=MAX_RESULT_BYTES)
                 finally:
                     second_asset.file.close()
             else:
                 second = None
             parent.asset.file.open("rb")
             try:
-                image = read_image(parent.asset.file)
+                image = read_image(parent.asset.file, max_bytes=MAX_RESULT_BYTES)
             finally:
                 parent.asset.file.close()
             start = time.monotonic()
@@ -243,6 +248,8 @@ def project_apply(request, project_id):
             project.updated_at = timezone.now()
             project.save(update_fields=["current_version", "updated_at"])
         return JsonResponse({"current_version_id": str(version.id), "version": _version_data(version)}, status=201)
+    except Http404:
+        raise
     except InvalidImage as exc:
         return _error("INVALID_IMAGE", str(exc))
     except (InvalidParameters, UnknownMethod):

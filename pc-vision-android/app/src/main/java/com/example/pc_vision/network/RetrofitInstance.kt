@@ -42,6 +42,16 @@ object RetrofitInstance {
             .create(VisionApiService::class.java)
     }
 
+    // S23: persistent project and pipeline endpoints, consumed by S24 screens.
+    val pipelineApi: ProjectPipelineApi by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(ProjectPipelineApi::class.java)
+    }
+
     val api: VisionApiService by lazy {
         Retrofit.Builder()
             .baseUrl(BASE_URL)

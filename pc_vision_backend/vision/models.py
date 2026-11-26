@@ -91,10 +91,16 @@ class EditRun(models.Model):
         RUNNING = "running", "Выполняется"
         DONE = "done", "Завершён"
         FAILED = "failed", "Ошибка"
+        CANCELLED = "cancelled", "Отменён"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(PhotoProject, on_delete=models.CASCADE, related_name="runs")
     prompt = models.TextField(blank=True)
+    base_version = models.ForeignKey(ImageVersion, null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="base_runs")
+    plan = models.JSONField(default=list)
+    error = models.CharField(max_length=240, blank=True)
+    activated = models.BooleanField(default=False)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PLANNED)
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
