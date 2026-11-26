@@ -12,7 +12,7 @@ from django.core.files.base import ContentFile
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
-from django.http import FileResponse, JsonResponse, Http404
+from django.http import FileResponse, JsonResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -68,6 +68,8 @@ def _version_data(version):
         "id": str(version.pk),
         "parent_version_id": str(version.parent_id) if version.parent_id else None,
         "asset_id": str(version.asset_id),
+        "content_type": version.asset.content_type,
+        "sha256": version.asset.sha256,
         "method_id": version.method_id,
         "parameters": version.parameters,
         "duration_ms": version.duration_ms,
@@ -290,7 +292,22 @@ def project_image(request, project_id, version_id):
         return _error("METHOD_NOT_ALLOWED", "Требуется GET", 405)
     version = get_object_or_404(ImageVersion.objects.select_related("asset"),
                                 id=version_id, project_id=project_id)
-    response = FileResponse(version.asset.file.open("rb"), content_type=version.asset.content_type)
+    preview = request.GET.get("preview")
+    if preview is not None:
+        if preview not in ("256", "512", "1600"):
+            return _error("INVALID_PREVIEW", "Допустимый размер preview: 256, 512, 1600")
+        from PIL import Image
+        try:
+            with version.asset.file.open("rb") as source:
+                image = read_image(source, max_bytes=MAX_RESULT_BYTES)
+            image.thumbnail((int(preview), int(preview)), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            image.save(out, "PNG")
+            response = HttpResponse(out.getvalue(), content_type="image/png")
+        except (InvalidImage, OSError):
+            return _error("INVALID_IMAGE", "Не удалось прочитать версию", 422)
+    else:
+        response = FileResponse(version.asset.file.open("rb"), content_type=version.asset.content_type)
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Disposition"] = "inline"

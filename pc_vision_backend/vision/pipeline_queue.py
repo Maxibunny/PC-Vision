@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from vision.core.executor import execute
 from vision.core.image_io import read_image
+from vision.pipeline_mcp import run_mcp
 from vision.models import EditRun, EditStep, ImageAsset, ImageVersion, PhotoProject
 from vision.project_views import MAX_RESULT_BYTES, _save_asset
 
@@ -39,11 +40,13 @@ def _claim():
         return step.pk, run.pk
 
 
-def _fail(run_id, step_id):
+def _fail(run_id, step_id, backend="local"):
+    message = ("Не удалось выполнить шаг через MCP. Проверьте MCP-сервер и журнал worker; локальной подмены нет."
+               if backend == "mcp" else "Не удалось выполнить шаг обработки. Проверьте параметры и журнал worker.")
     with transaction.atomic():
         if EditRun.objects.filter(pk=run_id, status=EditRun.Status.RUNNING).update(
                 status=EditRun.Status.FAILED, finished_at=timezone.now(),
-                error="Не удалось выполнить шаг обработки. Проверьте параметры и журнал worker."):
+                error=message):
             EditStep.objects.filter(pk=step_id, status="running").update(status="failed")
 
 
@@ -53,18 +56,30 @@ def process_next_pipeline():
         return False
     step_id, run_id = claimed
     saved_asset = None
+    backend = "local"
     try:
         step = EditStep.objects.select_related("input_version__asset", "run").get(pk=step_id)
         parent = step.input_version
-        with parent.asset.file.open("rb") as source:
-            image = read_image(source, max_bytes=MAX_RESULT_BYTES)
+        backend = step.run.execution_backend
         start = time.monotonic()
-        result = execute(image, step.method_id, step.parameters)
-        if result.mode not in ("RGB", "RGBA", "L", "LA", "P", "1"):
-            result = result.convert("RGBA" if "A" in result.getbands() else "RGB")
-        stream = io.BytesIO()
-        result.save(stream, format="PNG")
-        raw = stream.getvalue()
+        if backend == "mcp":
+            with parent.asset.file.open("rb") as source:
+                source_bytes = source.read(MAX_RESULT_BYTES + 1)
+            if len(source_bytes) > MAX_RESULT_BYTES:
+                raise ValueError("Вход больше 48 МиБ")
+            raw, result_size, trace = run_mcp(source_bytes, parent.asset.content_type,
+                parent.asset.sha256, step.method_id, step.parameters)
+        else:
+            with parent.asset.file.open("rb") as source:
+                image = read_image(source, max_bytes=MAX_RESULT_BYTES)
+            result = execute(image, step.method_id, step.parameters)
+            if result.mode not in ("RGB", "RGBA", "L", "LA", "P", "1"):
+                result = result.convert("RGBA" if "A" in result.getbands() else "RGB")
+            stream = io.BytesIO()
+            result.save(stream, format="PNG")
+            raw = stream.getvalue()
+            result_size = result.size
+            trace = {"backend": "local"}
         if len(raw) > MAX_RESULT_BYTES:
             raise ValueError("Результат больше 48 МиБ")
         duration = round((time.monotonic() - start) * 1000)
@@ -75,13 +90,14 @@ def process_next_pipeline():
             run = EditRun.objects.select_related("project").get(pk=run_id)
             step = EditStep.objects.get(pk=step_id, status="running")
             saved_asset = _save_asset(run.project, raw, role=ImageAsset.Role.RESULT,
-                                      content_type="image/png", size=result.size)
+                                      content_type="image/png", size=result_size)
             version = ImageVersion.objects.create(project=run.project, asset=saved_asset,
                 parent_id=step.input_version_id, method_id=step.method_id,
                 parameters=step.parameters, duration_ms=duration)
             step.output_version = version
             step.status = "done"
-            step.save(update_fields=["output_version", "status"])
+            step.execution_trace = trace
+            step.save(update_fields=["output_version", "status", "execution_trace"])
             if step.position + 1 == len(run.plan):
                 # Don't overwrite a version the user selected/created while the run worked.
                 run.activated = bool(PhotoProject.objects.filter(pk=run.project_id,
@@ -99,5 +115,5 @@ def process_next_pipeline():
         if saved_asset is not None:
             saved_asset.file.delete(save=False)
         logger.exception("Pipeline failed: run=%s step=%s", run_id, step_id)
-        _fail(run_id, step_id)
+        _fail(run_id, step_id, backend)
         return True

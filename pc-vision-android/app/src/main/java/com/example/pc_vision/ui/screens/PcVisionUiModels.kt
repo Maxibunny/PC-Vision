@@ -34,7 +34,8 @@ internal enum class VisionScreenStep {
     History,
     Batch,
     AiChat,
-    DynamicSetup
+    DynamicSetup,
+    ServerProjects
 }
 
 internal enum class ResultViewMode {

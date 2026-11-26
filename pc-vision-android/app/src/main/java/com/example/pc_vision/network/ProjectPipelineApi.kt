@@ -14,6 +14,7 @@ import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Streaming
+import retrofit2.http.Query
 
 /** S23: typed API contract for S24 screens. No changes to the existing S16 AI flow. */
 data class ProjectVersionDto(
@@ -25,7 +26,9 @@ data class ProjectVersionDto(
     @SerializedName("duration_ms") val durationMs: Long,
     val width: Int,
     val height: Int,
-    @SerializedName("image_url") val imageUrl: String
+    @SerializedName("image_url") val imageUrl: String,
+    @SerializedName("content_type") val contentType: String = "image/png",
+    val sha256: String? = null
 )
 
 data class PhotoProjectDto(
@@ -45,7 +48,8 @@ data class PipelineMethodDto(
 data class StartPipelineDto(
     @SerializedName("base_version_id") val baseVersionId: String? = null,
     val steps: List<PipelineMethodDto>,
-    val prompt: String = ""
+    val prompt: String = "",
+    @SerializedName("execution_backend") val executionBackend: String = "local"
 )
 
 data class PipelineStepDto(
@@ -54,7 +58,8 @@ data class PipelineStepDto(
     val parameters: Map<String, JsonElement>,
     val status: String,
     @SerializedName("input_version_id") val inputVersionId: String,
-    @SerializedName("output_version") val outputVersion: ProjectVersionDto?
+    @SerializedName("output_version") val outputVersion: ProjectVersionDto?,
+    @SerializedName("execution_trace") val executionTrace: Map<String, JsonElement>? = null
 )
 
 data class PipelineRunDto(
@@ -65,6 +70,7 @@ data class PipelineRunDto(
     val status: String,
     val error: String,
     val activated: Boolean,
+    @SerializedName("execution_backend") val executionBackend: String? = null,
     val plan: List<PipelineMethodDto>,
     @SerializedName("completed_steps") val completedSteps: Int,
     @SerializedName("total_steps") val totalSteps: Int,
@@ -119,5 +125,6 @@ interface ProjectPipelineApi {
     @Streaming
     @GET("api/projects/{projectId}/versions/{versionId}/image/")
     suspend fun image(@Path("projectId") projectId: String, @Path("versionId") versionId: String,
-                      @Header("X-PCVision-Token") token: String? = null): ResponseBody
+                      @Header("X-PCVision-Token") token: String? = null,
+                      @Query("preview") preview: Int? = null): ResponseBody
 }

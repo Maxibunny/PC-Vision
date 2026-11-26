@@ -413,6 +413,7 @@ fun PcVisionScreen(
                             onPickImage = { assetPickerTarget = AssetPickerTarget.PHOTO_A },
                             onPickGalleryImage = onPickGalleryImage,
                             onOpenHistory = { step = VisionScreenStep.History },
+                            onOpenProjects = { step = VisionScreenStep.ServerProjects },
                             onOpenBatch = { step = VisionScreenStep.Batch },
                             onOpenAi = {
                                 onAiRefresh()
@@ -423,6 +424,11 @@ fun PcVisionScreen(
                                 step = VisionScreenStep.Methods
                             }
                         )
+                    }
+
+                    VisionScreenStep.ServerProjects -> {
+                        ServerProjectsScreen(selectedImageUri, methodCatalog,
+                            onBack = { step = VisionScreenStep.Main })
                     }
 
                     VisionScreenStep.Methods -> {

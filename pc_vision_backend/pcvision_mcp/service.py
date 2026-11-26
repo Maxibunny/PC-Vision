@@ -56,8 +56,8 @@ class MCPService:
             return {"ok": False, "error": {"code": "UNKNOWN_METHOD", "message": "Метод не найден"}}
         return {"ok": True, "method": REGISTRY[method_id].as_dict()}
 
-    def ingest_image(self, image_base64: str, mime_type: str, sha256: str = "") -> dict:
-        return self._safe(lambda: {"image": self.store.ingest_base64(image_base64, mime_type, sha256)})
+    def ingest_image(self, image_base64: str, mime_type: str, sha256: str = "", pipeline: bool = False) -> dict:
+        return self._safe(lambda: {"image": self.store.ingest_base64(image_base64, mime_type, sha256, pipeline=pipeline)})
 
     def get_image_info(self, image_id: str) -> dict:
         return self._safe(lambda: {"image": self.store.get_metadata(image_id)})
@@ -72,6 +72,7 @@ class MCPService:
             if method_id not in REGISTRY:
                 raise UnknownMethod(f"Неизвестный метод: {method_id}")
             validated = validate_parameters(method_id, parameters or {})
+            pipeline = self.store.get_metadata(image_id).get("kind") in ("pipeline_upload", "pipeline_result")
             image = self.store.load(image_id)
             secondary = self.store.load(reference_image_id) if reference_image_id else None
             result = execute(image, method_id, validated, secondary_image=secondary)
@@ -84,7 +85,7 @@ class MCPService:
             ) or method_id == "posterize_effect"
             record = self.store.save_result(result, source_id=image_id,
                                             method_id=method_id, parameters=validated,
-                                            extra=extra, force_png=force_png)
+                                            extra=extra, force_png=force_png, pipeline=pipeline)
             return {"result_id": record["image_id"], "image": record,
                     "method_id": method_id, "reference_image_id": reference_image_id or None,
                     "output_type": REGISTRY[method_id].result_type}

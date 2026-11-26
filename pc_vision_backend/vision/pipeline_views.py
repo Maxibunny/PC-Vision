@@ -16,7 +16,7 @@ from vision.project_views import _access_error, _error, _json_body, _version_dat
 def pipeline_health(request):
     if request.method != "GET":
         return _error("METHOD_NOT_ALLOWED", "Требуется GET", 405)
-    return JsonResponse({"status": "ok", "pipeline_protocol": 2})
+    return JsonResponse({"status": "ok", "pipeline_protocol": 2, "mcp_pipeline": True})
 
 
 def _run_data(run):
@@ -24,13 +24,13 @@ def _run_data(run):
     done = [s for s in steps if s.status == "done"]
     return {"id": str(run.pk), "project_id": str(run.project_id),
             "base_version_id": str(run.base_version_id), "prompt": run.prompt,
-            "status": run.status, "error": run.error, "activated": run.activated,
+            "status": run.status, "error": run.error, "execution_backend": run.execution_backend, "activated": run.activated,
             "plan": run.plan, "completed_steps": len(done), "total_steps": len(run.plan),
             "created_at": run.created_at.isoformat(),
             "finished_at": run.finished_at.isoformat() if run.finished_at else None,
             "result_version_id": str(done[-1].output_version_id) if done else None,
             "steps": [{"position": s.position, "method_id": s.method_id,
-                       "parameters": s.parameters, "status": s.status,
+                       "parameters": s.parameters, "status": s.status, "execution_trace": s.execution_trace,
                        "input_version_id": str(s.input_version_id),
                        "output_version": _version_data(s.output_version) if s.output_version else None}
                       for s in steps]}
@@ -50,6 +50,9 @@ def runs(request, project_id):
     try:
         data = _json_body(request)
         plan = normalize_plan(data.get("steps"))
+        backend = data.get("execution_backend", "local")
+        if backend not in ("local", "mcp"):
+            raise ValueError("execution_backend: local или mcp")
         prompt = data.get("prompt", "")
         if not isinstance(prompt, str) or len(prompt) > 2000:
             raise ValueError("prompt должен содержать не более 2000 символов")
@@ -62,7 +65,7 @@ def runs(request, project_id):
             # Bound pending jobs per project. SQLite first write serializes enqueues.
             if project.runs.filter(status__in=ACTIVE, base_version__isnull=False).count() >= 4:
                 return _error("QUEUE_FULL", "Не более 4 активных цепочек на проект", 409)
-            run = EditRun.objects.create(project=project, base_version=parent, plan=plan, prompt=prompt)
+            run = EditRun.objects.create(project=project, base_version=parent, plan=plan, prompt=prompt, execution_backend=backend)
         return JsonResponse(_run_data(run), status=202)
     except (ValueError, TypeError, ValidationError) as exc:
         return _error("INVALID_PLAN", str(exc))

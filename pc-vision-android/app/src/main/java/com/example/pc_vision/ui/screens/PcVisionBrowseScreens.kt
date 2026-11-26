@@ -43,6 +43,7 @@ internal fun MainDesignScreen(
     onOpenHistory: () -> Unit,
     onOpenBatch: () -> Unit,
     onOpenAi: () -> Unit,
+    onOpenProjects: () -> Unit,
     onOpenGroup: (DesignMethodGroup) -> Unit
 ) {
     var catalogExpanded by rememberSaveable { mutableStateOf(false) }
@@ -99,6 +100,10 @@ internal fun MainDesignScreen(
             OutlinedButton(onClick = onOpenBatch, modifier = Modifier.weight(1f)) {
                 Text("Пакетная обработка")
             }
+        }
+
+        FilledTonalButton(onClick = onOpenProjects, modifier = Modifier.fillMaxWidth()) {
+            Text("Проекты и цепочки MCP")
         }
 
         AnimatedVisibility(visible = message.isNotBlank() || isLoading) {

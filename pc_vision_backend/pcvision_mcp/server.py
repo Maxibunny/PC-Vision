@@ -51,15 +51,16 @@ def get_method(method_id: str) -> dict:
 
 
 @mcp.tool()
-def ingest_image(image_base64: str, mime_type: str, sha256: str = "") -> dict:
+def ingest_image(image_base64: str, mime_type: str, sha256: str = "", pipeline: bool = False) -> dict:
     """Передать реальное изображение через MCP и получить image_id.
 
     image_base64: чистая base64-строка без data: префикса, не более 4 МиБ декодированных данных.
     mime_type: image/png, image/jpeg либо image/webp; максимум 2 млн пикселей.
     sha256: необязательный контрольный SHA-256 исходных бинарных данных (hex).
+    pipeline: сохранять результат цепочки без потерь (PNG), временный объект.
     Файл остаётся локальным; сервер не принимает URL и пути пользователя.
     """
-    return _service().ingest_image(image_base64, mime_type, sha256)
+    return _service().ingest_image(image_base64, mime_type, sha256, pipeline)
 
 
 @mcp.tool()

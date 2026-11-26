@@ -52,7 +52,7 @@ def worker_status():
 
 def django_ready():
     data = json_get(DJANGO_URL + "/api/pipeline/health/") or {}
-    return data.get("status") == "ok" and data.get("pipeline_protocol") == 2
+    return data.get("status") == "ok" and data.get("pipeline_protocol") == 2 and data.get("mcp_pipeline") is True
 
 
 async def _mcp_probe():
@@ -63,6 +63,9 @@ async def _mcp_probe():
     expected = {f"cv_{method}" for method in REGISTRY}
     utilities = {"ingest_image", "get_result_image", "apply_cv_method"}
     missing = sorted((expected | utilities) - names)
+    ingest = next((t for t in tools if t["name"] == "ingest_image"), {})
+    if "pipeline" not in ingest.get("input_schema", {}).get("properties", {}):
+        missing.append("ingest_image.pipeline (S25)")
     print(json.dumps({"ready": not missing, "tool_count": len(names), "missing": missing}))
     return 0 if not missing else 1
 

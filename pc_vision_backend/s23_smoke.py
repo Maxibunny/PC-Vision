@@ -5,6 +5,8 @@ No personal image is read or transferred. No Django imports needed.
 import io
 import json
 import os
+import hashlib
+import sys
 import time
 import uuid
 from urllib.request import Request, build_opener, ProxyHandler
@@ -35,11 +37,13 @@ def check(condition, message):
         raise RuntimeError(message)
 
 
-def run():
+def run(backend="local"):
     project = run_id = None
     success = False
     try:
         check(api("pipeline/health/").get("pipeline_protocol") == 2, "S23 Django not running")
+        if backend == "mcp":
+            check(api("pipeline/health/").get("mcp_pipeline") is True, "S25 Django not running")
         image = Image.new("RGB", (12, 12), (0, 0, 0))
         image.putpixel((0, 0), (255, 20, 30))
         out = io.BytesIO()
@@ -54,6 +58,7 @@ def run():
         base = created["current_version_id"]
         root = f"projects/{project}/"
         queued = api(root + "runs/", "POST", {"base_version_id": base,
+                     "execution_backend": backend,
                      "steps": [{"method_id": "flip_horizontal"}, {"method_id": "flip_vertical"}]})
         run_id = queued["id"]
         end = time.monotonic() + 60
@@ -70,10 +75,16 @@ def run():
         check(request(root + f"versions/{base}/image/") == original, "Original bytes changed")
         for step, pixel in zip(steps, [(11, 0), (11, 11)]):
             vid = step["output_version"]["id"]
-            with Image.open(io.BytesIO(request(root + f"versions/{vid}/image/"))) as result:
+            output = request(root + f"versions/{vid}/image/")
+            if backend == "mcp":
+                trace = step["execution_trace"]
+                check(trace["backend"] == "mcp" and trace["tool"] == "cv_" + step["method_id"], "No real MCP trace")
+                check(trace["output_sha256"] == hashlib.sha256(output).hexdigest(), "Output checksum mismatch")
+                check(trace["input_sha256"] == hashlib.sha256(request(root + f"versions/{step['input_version_id']}/image/")).hexdigest(), "Input checksum mismatch")
+            with Image.open(io.BytesIO(output)) as result:
                 check(result.getpixel(pixel) == (255, 20, 30), f"Wrong output pixel at {pixel}")
         check(len(api(root)["versions"]) == 3, "Expected 3 versions (original + two outputs)")
-        print("[PASS] Real Django + worker + two CV steps + 3 versions + original preserved")
+        print(f"[PASS] Real Django + worker + {backend} + two CV steps + 3 versions + original preserved")
         success = True
     except Exception as exc:
         print(f"[FAIL] {type(exc).__name__}: {exc}")
@@ -91,4 +102,4 @@ def run():
 
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    raise SystemExit(run("mcp" if "--mcp" in sys.argv else "local"))

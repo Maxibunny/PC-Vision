@@ -20,7 +20,7 @@ class S22S23LogicTests(unittest.TestCase):
     def test_health_requires_s23_protocol(self):
         with patch("s22_services.json_get", return_value={"status": "ok"}):
             self.assertFalse(django_ready())
-        with patch("s22_services.json_get", return_value={"status": "ok", "pipeline_protocol": 2}):
+        with patch("s22_services.json_get", return_value={"status": "ok", "pipeline_protocol": 2, "mcp_pipeline": True}):
             self.assertTrue(django_ready())
 
     def test_occupied_port_does_not_spawn(self):

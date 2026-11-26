@@ -99,6 +99,7 @@ class EditRun(models.Model):
     base_version = models.ForeignKey(ImageVersion, null=True, blank=True, on_delete=models.PROTECT,
                                      related_name="base_runs")
     plan = models.JSONField(default=list)
+    execution_backend = models.CharField(max_length=8, choices=[("local", "Local"), ("mcp", "MCP")], default="local")
     error = models.CharField(max_length=240, blank=True)
     activated = models.BooleanField(default=False)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PLANNED)
@@ -116,6 +117,7 @@ class EditStep(models.Model):
     output_version = models.ForeignKey(ImageVersion, null=True, blank=True, on_delete=models.PROTECT,
                                       related_name="output_steps")
     status = models.CharField(max_length=10, default="planned")
+    execution_trace = models.JSONField(default=dict)
 
     class Meta:
         ordering = ["position"]

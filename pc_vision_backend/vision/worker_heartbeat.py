@@ -8,7 +8,7 @@ import time
 
 from vision.worker_lock import default_lock_path
 
-PROTOCOL = 2
+PROTOCOL = 3
 MAX_AGE = 15
 
 
